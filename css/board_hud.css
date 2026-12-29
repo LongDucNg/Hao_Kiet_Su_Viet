@@ -1,0 +1,289 @@
+/* Đấu trường toàn màn hình 100dvh kiểu PlayYugi · Xấp bài 3D chân thật · Tiện ích tối giản */
+
+.duel-arena-grid {
+  display: grid; grid-template-columns: 244px 48px minmax(0, 1fr) 76px;
+  gap: 0.44rem; height: 100%; align-items: stretch;
+}
+
+/* --- Cột trái: Đối thủ (trên) · Vùng hỏi mục tiêu/Chuỗi · Cuộn Sắc (giữa) · Bạn (dưới) --- */
+.left-hud-column { display: flex; flex-direction: column; gap: 0.34rem; min-width: 0; height: 100%; min-height: 0; }
+.left-hud-column [data-role="opp"] { order: 1; flex: 0 0 auto; }
+.left-hud-column .hud-prompt-dock { order: 2; flex: 0 0 auto; display: flex; flex-direction: column; gap: 0.26rem; }
+.left-hud-column .hud-prompt-dock:empty { display: none; }
+.left-hud-column .hud-prompt-dock .banner { padding: 0.36rem 0.52rem; font-size: 0.72rem; line-height: 1.32; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55); }
+.left-hud-column .scroll-viewer { order: 3; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.left-hud-column [data-role="self"] { order: 4; flex: 0 0 auto; }
+.prompt-strip-dock { display: flex; flex-direction: column; gap: 0.24rem; }
+.prompt-strip-dock .prompt-title { margin: 0; font-size: 0.76rem; color: var(--gold-bright); }
+.prompt-strip-dock .prompt-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.prompt-strip-dock .prompt-actions p { margin: 0; font-size: 0.7rem; line-height: 1.3; }
+.prompt-strip-dock .prompt-btn { min-height: 28px; padding: 0.2rem 0.5rem; font-size: 0.72rem; flex: 1 1 auto; }
+
+.hud-player-top { display: flex; align-items: center; gap: 0.44rem; min-width: 0; }
+.hud-avatar { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 50%; display: block; }
+.hud-player-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.18rem; }
+.hud-player-meta .player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 112px; }
+.hud-clock-row { display: flex; align-items: center; gap: 0.24rem; flex-wrap: nowrap; }
+.clock-pill {
+  font-family: var(--font-sans); font-size: 0.64rem; font-weight: 800; line-height: 1;
+  padding: 0.14rem 0.32rem; border-radius: 3px; white-space: nowrap;
+  border: 1px solid rgba(207, 161, 68, 0.55); background: rgba(16, 4, 5, 0.86); color: var(--text-light);
+}
+.clock-pill.main.running { border-color: var(--gold-bright); color: var(--gold-bright); }
+.clock-pill.reserve { color: var(--text-muted); border-color: rgba(138, 98, 28, 0.45); }
+.hud-clock-row.low .clock-pill.main { animation: clockLowBlink 0.75s ease-in-out infinite; }
+
+/* --- Thanh Phase dọc kéo hết chiều cao màn hình --- */
+.phase-ladder {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0.26rem;
+  padding: 0.34rem 0.24rem; height: 100%; min-height: 0;
+}
+.phase-ladder.turn-self {
+  border-color: #6be0b8;
+  background: linear-gradient(180deg, rgba(19, 68, 55, 0.94), rgba(14, 34, 28, 0.96));
+  box-shadow: inset 0 0 0 2px rgba(245, 216, 135, 0.24), 0 0 14px rgba(74, 212, 164, 0.22);
+}
+.phase-ladder.turn-opp {
+  border-color: #ff7a66;
+  background: linear-gradient(180deg, rgba(132, 22, 20, 0.95), rgba(54, 9, 10, 0.97));
+  box-shadow: inset 0 0 0 2px rgba(255, 132, 108, 0.28), 0 0 16px rgba(224, 70, 55, 0.32);
+}
+.phase-ladder .turn-chip { text-align: center; font-size: 0.74rem; padding: 0.14rem 0; border-bottom: 1px solid rgba(207, 161, 68, 0.42); }
+.phase-ladder .phase-track { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0.24rem; }
+.phase-ladder .phase-step { flex: 1 1 0; min-height: 0; border-radius: 4px; gap: 0.08rem; overflow: hidden; }
+.phase-ladder .phase-step .phase-name { font-size: 0.5rem; line-height: 1.05; opacity: 0.85; }
+.phase-ladder .phase-step.active {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 14px rgba(245, 216, 135, 0.68), inset 0 1px 0 rgba(255, 240, 195, 0.55);
+}
+.phase-ladder .phase-step.clickable { padding: 0; border-color: rgba(245, 216, 135, 0.74); }
+.phase-step-btn {
+  appearance: none; border: 0; background: transparent; color: inherit; font: inherit;
+  width: 100%; height: 100%; padding: 0.18rem 0.08rem; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.08rem;
+}
+.phase-step-btn:hover { background: rgba(245, 216, 135, 0.2); }
+.phase-step-btn:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+
+/* --- Cột đấu trường giữa: bài địch (trên) · sân 7×4 (giữa lớn) · bài tay bạn (dưới) --- */
+.arena-column {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between;
+  gap: 0.26rem; min-width: 0; height: 100%; min-height: 0;
+}
+.arena-overlays {
+  position: absolute; top: 0.24rem; left: 50%; transform: translateX(-50%); z-index: 46;
+  width: min(92%, 660px); display: flex; flex-direction: column; gap: 0.28rem; pointer-events: none;
+}
+.arena-overlays > * { pointer-events: auto; }
+.opponent-toast {
+  display: flex; align-items: center; gap: 0.48rem; padding: 0.26rem 0.62rem;
+  font-size: 0.74rem; opacity: 0.93; pointer-events: none !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62);
+}
+.opponent-toast .opp-portrait { width: 26px; height: 26px; flex: 0 0 26px; }
+
+/* Hàng bài trên tay đối thủ sát cạnh trên */
+.opp-hand-row {
+  flex: 0 0 42px; display: flex; align-items: flex-end; justify-content: center;
+  gap: 0.38rem; padding: 0 0.4rem; overflow: hidden;
+}
+.opp-hand-card {
+  width: 58px; height: 78px; margin-bottom: -6px; transform: translateY(-20px);
+  flex: 0 0 auto; border-radius: 4px; overflow: hidden;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65);
+}
+.opp-hand-svg { width: 100%; height: 100%; display: block; }
+.opp-hand-more { font-size: 0.74rem; font-weight: 800; color: var(--gold-bright); align-self: center; margin-left: 0.2rem; }
+
+/* Bố cục 4 hàng × 7 cột đều nhau tuyệt đối (mỗi ô là hình chữ nhật đứng chuẩn tỷ lệ lá bài) */
+.board-row {
+  flex: 1 1 0; min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(5 * ((100% - 6 * 0.48rem) / 7) + 4 * 0.48rem) minmax(0, 1fr);
+  gap: 0.48rem; align-items: stretch;
+}
+.pile-slot { display: flex; min-width: 0; height: 100%; align-items: center; justify-content: center; }
+
+/* --- Xấp bài 3D chân thật (Bộ bài chính · Bộ bài Phụ · Mộ bài mặt ngửa) --- */
+.pile-zone-empty {
+  appearance: none; width: 100%; height: 100%; border-radius: 4px; cursor: default;
+  display: flex; align-items: center; justify-content: center; color: inherit; font: inherit;
+}
+button.pile-zone-empty { cursor: pointer; }
+button.pile-zone-empty:hover { filter: brightness(1.2); }
+.pile-empty-title {
+  font-family: var(--font-serif); font-size: 0.62rem; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; color: rgba(245, 216, 135, 0.56);
+}
+
+.card-stack-pile {
+  appearance: none; border: 0; background: transparent; padding: 0; margin: 0; color: inherit;
+  position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+}
+button.card-stack-pile { cursor: pointer; }
+button.card-stack-pile:hover .card-stack-body { transform: translate(-2px, -4px); filter: brightness(1.1); }
+button.card-stack-pile:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; border-radius: 5px; }
+
+.card-stack-body {
+  position: relative; display: block; height: 84%; max-height: 118px; aspect-ratio: 100 / 140;
+  border-radius: 5px; transition: transform 0.16s ease, filter 0.16s ease;
+  transform: translate(-4px, -6px);
+}
+.card-stack-pile.depth-sm .card-stack-body {
+  box-shadow: 1px 1.5px 0 #e6d2a0, 2px 3px 0 #5b3c1b, 3px 4.5px 0 #cfb379, 4px 6px 8px rgba(0, 0, 0, 0.72);
+}
+.card-stack-pile.depth-md .card-stack-body {
+  box-shadow:
+    1px 1.2px 0 #eee0b8, 2px 2.4px 0 #5d3d1c, 3px 3.6px 0 #e2ca92,
+    4px 4.8px 0 #4d3014, 5px 6px 0 #d4b678, 6px 7.2px 0 #3a220c,
+    7px 9px 12px rgba(0, 0, 0, 0.78);
+}
+.card-stack-pile.depth-lg .card-stack-body {
+  box-shadow:
+    1px 1px 0 #f2e4bc, 2px 2px 0 #5e3e1c, 3px 3px 0 #e8d39f,
+    4px 4px 0 #503316, 5px 5px 0 #dec389, 6px 6px 0 #432810,
+    7px 7px 0 #d1b273, 8px 8px 0 #351e0b, 9px 9px 0 #c19f5c,
+    10px 12px 15px rgba(0, 0, 0, 0.85);
+}
+.stack-back-svg { width: 100%; height: 100%; display: block; border-radius: 4px; }
+.stack-count-badge {
+  position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); z-index: 4;
+  padding: 0.04rem 0.42rem; border-radius: 3px;
+  font-family: var(--font-serif); font-size: 0.68rem; font-weight: 900; letter-spacing: 0.1em;
+  color: #fff6dc; background: rgba(12, 3, 4, 0.94); border: 1px solid rgba(245, 216, 135, 0.8);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85); line-height: 1.15;
+}
+.stack-grave-card {
+  width: 100%; height: 100%; padding: 2px; border-radius: 4px; border: 1.5px solid var(--gold);
+  background: linear-gradient(165deg, var(--frame-top, #c8a256), var(--frame-bot, #7c5823));
+  display: flex; flex-direction: column; gap: 1px; overflow: hidden;
+}
+.stack-grave-card .mini-card-head { font-size: 0.44rem; padding: 1px 2px; }
+.stack-grave-card .mini-card-stars { font-size: 0.36rem; }
+.stack-grave-card .mini-card-art { min-height: 14px; }
+.stack-grave-card .mini-card-stats { font-size: 0.42rem; padding: 1px 2px; }
+.card-stack-pile.grave-glow .card-stack-body, .pile-zone-empty.grave-glow {
+  outline: 2px solid #ffe285;
+  animation: graveGlowPulse 1.5s ease-in-out infinite;
+}
+
+.divider-thinking {
+  font-size: 0.68rem; font-weight: 700; color: #ffd9a0; padding: 0.08rem 0.44rem; border-radius: 999px;
+  background: rgba(128, 28, 20, 0.85); border: 1px solid rgba(255, 198, 138, 0.6);
+}
+.hud-arch-pill { font-size: 0.64rem; color: #fde68a; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+
+/* Thanh hành động nhanh nằm gọn trong cột trái (không che bất kỳ ô bài nào trên sân) */
+.quick-action-bar { display: flex; flex-wrap: wrap; gap: 0.32rem; align-items: center; }
+.quick-act-btn { flex: 1 1 auto; min-height: 30px; padding: 0.24rem 0.56rem; font-size: 0.74rem; }
+
+.self-hand-dock {
+  flex: 0 0 auto; position: relative; padding: 0.14rem 0.2rem 0;
+  display: flex; align-items: flex-end; justify-content: center; overflow: visible;
+}
+.hand-count-float { position: absolute; right: 0.2rem; bottom: 0.25rem; z-index: 5; pointer-events: none; }
+
+/* --- Cột phải tối giản kiểu PlayYugi: 3 icon góc trên + Nút Chain tròn nổi --- */
+.right-utility-rail {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 0.2rem 0; height: 100%; min-height: 0;
+}
+.rail-top-icons { display: flex; flex-direction: column; align-items: center; gap: 0.36rem; }
+.rail-icon-btn {
+  position: relative; width: 40px; height: 40px; border-radius: 8px; cursor: pointer;
+  display: grid; place-items: center; font-size: 1.05rem; color: var(--gold-bright);
+  background: rgba(34, 10, 12, 0.88); border: 1.5px solid rgba(207, 161, 68, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55); transition: transform 0.14s ease, border-color 0.16s ease;
+}
+.rail-icon-btn:hover { transform: scale(1.06); border-color: var(--gold-bright); }
+.rail-icon-btn.active { border-color: #fff2be; background: linear-gradient(180deg, #8b201a, #4d0d0b); box-shadow: 0 0 12px rgba(245, 216, 135, 0.52); }
+.rail-mid-orb { flex: 1 1 0; display: grid; place-items: center; }
+.rail-match-tag { font-size: 0.58rem; font-weight: 700; color: var(--text-muted); text-align: center; line-height: 1.2; max-width: 74px; word-break: break-word; }
+
+.chain-orb-btn {
+  width: 68px; height: 68px; border-radius: 50%; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.08rem;
+  font-family: var(--font-serif); border: 3px solid var(--gold);
+  transition: transform 0.15s ease, box-shadow 0.18s ease;
+}
+.chain-orb-btn:hover { transform: scale(1.06); }
+.chain-orb-btn.on {
+  color: var(--ink-dark); border-color: #fff2be;
+  background: radial-gradient(circle at 32% 28%, #fff3c0, #e5b74e 58%, #8f6218 100%);
+  box-shadow: 0 0 22px rgba(245, 216, 135, 0.72), inset 0 2px 5px rgba(255, 255, 255, 0.6);
+}
+.chain-orb-btn.off { color: var(--text-muted); border-color: #6b4c2d; background: radial-gradient(circle at 32% 28%, #4d3520, #24160b 85%); }
+.chain-orb-title { font-size: 0.54rem; font-weight: 800; letter-spacing: 0.04em; line-height: 1; }
+.chain-orb-state { font-size: 0.94rem; font-weight: 900; line-height: 1; }
+.util-dot {
+  position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 3px;
+  border-radius: 999px; background: var(--vermilion-bright); color: #fff; font-size: 0.6rem;
+  font-weight: 800; display: grid; place-items: center; border: 1px solid #fff2d8;
+}
+
+/* Menu hành động nổi, Drawer Chat/Log & Modal Cài đặt */
+.card-action-menu { position: fixed; z-index: 75; min-width: 174px; max-width: min(240px, calc(100vw - 16px)); padding: 0.48rem; display: flex; flex-direction: column; gap: 0.34rem; }
+.card-menu-head { font-family: var(--font-serif); font-size: 0.8rem; font-weight: 800; color: var(--gold-bright); border-bottom: 1px solid rgba(207, 161, 68, 0.45); padding-bottom: 0.22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-menu-list { display: flex; flex-direction: column; gap: 0.28rem; }
+.card-menu-btn { width: 100%; min-height: 32px; padding: 0.28rem 0.5rem; font-size: 0.76rem; }
+.card-menu-btn.is-disabled { opacity: 0.54; cursor: not-allowed; display: flex; flex-direction: column; align-items: center; gap: 0.12rem; line-height: 1.25; filter: saturate(0.45); }
+.card-menu-btn-label { font-weight: 800; }
+.card-menu-reason { font-size: 0.65rem; font-weight: 500; font-style: italic; color: #f6dcb1; text-align: center; white-space: normal; }
+
+.side-drawer { position: fixed; right: 0.75rem; bottom: 0.75rem; z-index: 70; width: min(340px, calc(100vw - 1.5rem)); max-height: min(68vh, 460px); padding: 0.65rem 0.72rem; display: flex; flex-direction: column; gap: 0.48rem; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
+.drawer-head h2, .drawer-head h3 { font-size: 0.92rem; }
+.drawer-close-btn {
+  flex: 0 0 30px !important; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 6px;
+  display: grid; place-items: center; font-size: 1.05rem; line-height: 1;
+}
+.chat-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 140px; max-height: 220px; display: flex; flex-direction: column; gap: 0.3rem; }
+.chat-msg { padding: 0.3rem 0.48rem; border-radius: 4px; font-size: 0.78rem; background: rgba(20, 6, 7, 0.76); border-left: 3px solid var(--gold); }
+.chat-msg.self { border-left-color: #67e6be; }
+.chat-sender { font-weight: 800; color: var(--gold-bright); margin-right: 0.35rem; }
+.chat-quick-row { display: flex; flex-wrap: wrap; gap: 0.26rem; }
+.chat-quick-btn { min-height: 26px; padding: 0.18rem 0.4rem; font-size: 0.66rem; }
+.chat-form { display: flex; gap: 0.35rem; }
+.chat-form .deck-input { flex: 1 1 auto; min-width: 0; }
+
+.settings-modal-box { max-width: 450px; width: 100%; }
+.settings-status-pill { text-align: center; font-size: 0.78rem; font-weight: 700; color: var(--gold-bright); padding: 0.34rem 0.55rem; margin-top: 0.4rem; border-radius: 4px; background: rgba(58, 38, 20, 0.72); border: 1px solid rgba(207, 161, 68, 0.55); }
+.settings-list { display: flex; flex-direction: column; gap: 0.45rem; margin: 0.58rem 0; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.44rem 0.58rem; border-radius: 4px; font-size: 0.82rem; background: rgba(20, 6, 7, 0.66); border: 1px solid rgba(207, 161, 68, 0.4); }
+.settings-action-row { display: flex; gap: 0.45rem; margin: 0.55rem 0 0.45rem; }
+.settings-action-row .btn { flex: 1 1 0; padding-left: 0.4rem; padding-right: 0.4rem; }
+.settings-surrender-foot { display: flex; margin-top: 0.1rem; }
+.settings-surrender-btn { width: 100%; }
+.arena-locked .arena-column { pointer-events: none; }
+
+@media (max-width: 1080px) {
+  .duel-arena-grid { grid-template-columns: 1fr; height: auto; gap: 0.5rem; }
+  .left-hud-column { height: auto; order: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+  .left-hud-column [data-role="opp"] { order: 1; }
+  .left-hud-column [data-role="self"] { order: 2; }
+  .left-hud-column .hud-prompt-dock { grid-column: 1 / -1; order: 3; }
+  .left-hud-column .scroll-viewer { grid-column: 1 / -1; order: 4; max-height: 300px; }
+  .phase-ladder { height: auto; order: 1; flex-direction: row; align-items: center; padding: 0.32rem 0.4rem; }
+  .phase-ladder .turn-chip { border-bottom: 0; border-right: 1px solid rgba(207, 161, 68, 0.42); padding-right: 0.42rem; }
+  .phase-ladder .phase-track { flex: 1 1 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.2rem; }
+  .arena-column { height: auto; order: 3; }
+  .arena-overlays { position: static; transform: none; width: 100%; }
+  .quick-action-bar { position: static; justify-content: center; margin: 0.2rem 0; }
+  .right-utility-rail { height: auto; order: 4; flex-direction: row; justify-content: center; gap: 0.6rem; padding: 0.3rem 0; }
+  .rail-top-icons { flex-direction: row; }
+  .rail-mid-orb { flex: 0 0 auto; }
+  .chain-orb-btn { width: 56px; height: 56px; }
+}
+@media (max-width: 560px) {
+  .board-row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 0.16rem; }
+  .card-stack-body { max-height: 68px; }
+  .stack-count-badge { font-size: 0.56rem; padding: 0.04rem 0.24rem; }
+  .opp-hand-row { flex-basis: 34px; }
+  .opp-hand-card { width: 32px; height: 44px; transform: translateY(-10px); }
+  .left-hud-column { grid-template-columns: 1fr; }
+  .phase-ladder .phase-step .phase-name { display: none; }
+}
+@media (max-width: 380px) {
+  .board-row { grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 0.12rem; }
+  .card-stack-body { max-height: 58px; }
+}

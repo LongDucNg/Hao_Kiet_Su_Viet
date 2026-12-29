@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kiểm thử Engine — Hào Kiệt Sử Việt</title>
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #14110f;
+      color: #f3ead8;
+      max-width: 820px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    h1 { color: #e2b55a; margin-bottom: 8px; }
+    .summary {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      margin: 16px 0;
+    }
+    .summary.pass { background: #1d3b28; color: #7ef2a6; border: 1px solid #2e6b44; }
+    .summary.fail { background: #441c1c; color: #ff9c9c; border: 1px solid #8a3030; }
+    ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+    li {
+      padding: 10px 14px;
+      border-radius: 6px;
+      background: #1f1a16;
+      border-left: 4px solid #666;
+    }
+    li.pass { border-left-color: #3ddc84; }
+    li.fail { border-left-color: #ff5c5c; color: #ffb3b3; }
+    a { color: #e2b55a; }
+  </style>
+</head>
+<body>
+  <h1>Kiểm thử Engine — Hào Kiệt Sử Việt</h1>
+  <p><a href="../index.html">← Quay lại trang chính</a></p>
+  <div id="summary" class="summary">Đang chạy kiểm thử...</div>
+  <ul id="results"></ul>
+  <script type="module" src="./engine.test.js?v=65"></script>
+</body>
+</html>

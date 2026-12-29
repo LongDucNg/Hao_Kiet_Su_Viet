@@ -1,0 +1,175 @@
+/* Giao diện Mobile Responsive kiểu PlayYugi: giữ nguyên 100% Desktop · co tỷ lệ chuẩn trên điện thoại dọc & ngang */
+
+.duel-stage-viewport { display: contents; }
+.duel-immersive:not(.is-mobile-stage) .mobile-only-ctrl { display: none !important; }
+
+/* Mobile Portrait & Mobile Landscape (<= 1024px rộng hoặc <= 560px cao) — dùng chung 1vs1 & 2vs2 */
+.duel-immersive.is-mobile-stage {
+  position: fixed; inset: 0; z-index: 10; width: 100vw; height: 100dvh; max-width: none;
+  margin: 0; padding: 0; overflow: hidden; display: grid; place-items: center;
+  background: var(--bg-drum), radial-gradient(ellipse at center, #3b0a0e 0%, #170405 68%, #090203 100%);
+  touch-action: manipulation;
+}
+
+.duel-immersive.is-mobile-stage .duel-stage-viewport {
+  display: block; position: relative;
+  width: calc(1180px * var(--arena-scale, 0.33));
+  height: calc(690px * var(--arena-scale, 0.33));
+  overflow: visible;
+}
+
+.duel-immersive.is-mobile-stage .duel-arena-grid {
+  width: 1180px; height: 690px; padding: 0.34rem 0.45rem; gap: 0.44rem;
+  display: grid; grid-template-columns: 244px 48px minmax(0, 1fr) 76px;
+  align-items: stretch; transform-origin: top left;
+  transform: scale(var(--arena-scale, 0.33));
+}
+
+.duel-immersive.is-mobile-stage .left-hud-column {
+  display: flex; flex-direction: column; gap: 0.36rem; height: 100%; min-height: 0; order: 0;
+}
+.duel-immersive.is-mobile-stage .left-hud-column [data-role="opp"] { order: 1; }
+.duel-immersive.is-mobile-stage .left-hud-column .hud-prompt-dock { order: 2; }
+.duel-immersive.is-mobile-stage .left-hud-column .scroll-viewer { order: 3; max-height: none; flex: 1 1 0; }
+.duel-immersive.is-mobile-stage .left-hud-column [data-role="self"] { order: 4; }
+
+.duel-immersive.is-mobile-stage .phase-ladder {
+  display: flex; flex-direction: column; align-items: stretch; height: 100%; padding: 0.34rem 0.24rem; order: 0;
+}
+.duel-immersive.is-mobile-stage .phase-ladder .turn-chip {
+  border-right: 0; border-bottom: 1px solid rgba(207, 161, 68, 0.42); padding: 0.14rem 0;
+}
+.duel-immersive.is-mobile-stage .phase-ladder .phase-track {
+  display: flex; flex-direction: column; flex: 1 1 0; gap: 0.24rem;
+}
+.duel-immersive.is-mobile-stage .phase-ladder .phase-step .phase-name { display: block; }
+
+.duel-immersive.is-mobile-stage .arena-column {
+  display: flex; flex-direction: column; justify-content: space-between; height: 100%; order: 0;
+}
+.duel-immersive.is-mobile-stage .arena-overlays {
+  position: absolute; top: 0.24rem; left: 50%; transform: translateX(-50%); width: min(92%, 640px);
+}
+.duel-immersive.is-mobile-stage .opp-hand-row { flex: 0 0 42px; }
+.duel-immersive.is-mobile-stage .opp-hand-card { width: 56px; height: 74px; transform: translateY(-22px); }
+
+.duel-immersive.is-mobile-stage .brocade-mat {
+  flex: 1 1 0; min-height: 0; width: 756px; max-width: 756px; margin: 0 auto; padding: 6px;
+}
+.duel-immersive.is-mobile-stage .mat-inner { padding: 0.46rem 0.6rem 0.54rem; }
+.duel-immersive.is-mobile-stage .board-row {
+  grid-template-columns: minmax(0, 1fr) calc(5 * ((100% - 6 * 0.48rem) / 7) + 4 * 0.48rem) minmax(0, 1fr);
+  gap: 0.48rem;
+}
+.duel-immersive.is-mobile-stage .field-row, .duel-immersive.is-mobile-stage .spell-row { gap: 0.48rem; }
+.duel-immersive.is-mobile-stage .monster-slot, .duel-immersive.is-mobile-stage .spell-slot { min-height: 0; aspect-ratio: auto; height: 100%; }
+.duel-immersive.is-mobile-stage .field-card { padding: 0.2rem; gap: 0.12rem; }
+.duel-immersive.is-mobile-stage .field-card.monster-field-card { padding: 0; }
+.duel-immersive.is-mobile-stage .mini-card-head { font-size: 0.64rem; }
+.duel-immersive.is-mobile-stage .mini-card-art { display: block; }
+.duel-immersive.is-mobile-stage .field-badge { font-size: 0.56rem; }
+.duel-immersive.is-mobile-stage .field-stat-readout { font-size: 0.74rem; bottom: -8px; padding: 0.04rem 0.34rem; }
+.duel-immersive.is-mobile-stage .card-stack-body { max-height: 110px; }
+.duel-immersive.is-mobile-stage .stack-count-badge { font-size: 0.68rem; padding: 0.05rem 0.44rem; }
+
+.duel-immersive.is-mobile-stage .hand-grid { display: flex; flex-wrap: nowrap; gap: 0.36rem; width: auto; }
+.duel-immersive.is-mobile-stage .hk-card { flex: 0 1 114px; width: 114px; max-width: 120px; padding: 0.28rem; }
+.duel-immersive.is-mobile-stage .quick-action-bar { position: static; }
+
+.duel-immersive.is-mobile-stage .right-utility-rail {
+  height: 100%; flex-direction: column; justify-content: center; padding: 0; order: 0;
+}
+.duel-immersive.is-mobile-stage .rail-top-icons, .duel-immersive.is-mobile-stage .rail-match-tag { display: none; }
+.duel-immersive.is-mobile-stage .rail-mid-orb { flex: 1 1 0; display: grid; place-items: center; }
+.duel-immersive.is-mobile-stage .chain-orb-btn { width: 68px; height: 68px; }
+.duel-immersive.is-mobile-stage .rail-anim-controls { display: flex; margin-bottom: 0.35rem; }
+.duel-immersive.is-mobile-stage.is-portrait .duel-arena-grid { grid-template-columns: 162px 46px minmax(0, 1fr) 74px; }
+.duel-immersive.is-mobile-stage.is-portrait .left-hud-column .scroll-viewer { display: none; }
+.duel-immersive.is-mobile-stage.is-portrait .left-hud-column { justify-content: space-between; }
+
+/* --- Các nút nổi 1:1 chuẩn ngón tay ở ngoài khung co tỷ lệ (như ảnh 1 & 2 PlayYugi) --- */
+.duel-immersive.is-mobile-stage .mobile-rotate-pill,
+.duel-immersive.is-mobile-stage .mobile-top-bar { display: flex; }
+.duel-immersive.is-mobile-stage .mobile-back-btn { display: grid; }
+
+.mobile-rotate-pill {
+  position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 56;
+  align-items: center; gap: 0.55rem; padding: 0.52rem 0.78rem; border-radius: 999px;
+  background: rgba(28, 10, 12, 0.92); border: 1.5px solid rgba(207, 161, 68, 0.72);
+  color: #fff3da; font-size: 0.8rem; font-weight: 700; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
+}
+.mobile-rotate-icon { font-size: 1rem; color: var(--gold-bright); line-height: 1; }
+.mobile-rotate-close {
+  appearance: none; border: 0; background: transparent; color: var(--text-muted);
+  font-size: 1.1rem; font-weight: 800; line-height: 1; cursor: pointer; padding: 0 0.15rem;
+}
+.mobile-rotate-close:hover { color: #fff; }
+.duel-immersive.is-mobile-stage.is-landscape .mobile-rotate-pill,
+.duel-immersive.is-mobile-stage.rotate-dismissed .mobile-rotate-pill { display: none; }
+
+.mobile-top-bar {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 56;
+  align-items: center; gap: 0.45rem;
+}
+.mobile-float-btn {
+  position: relative; width: 42px; height: 42px; border-radius: 10px; cursor: pointer;
+  display: grid; place-items: center; font-size: 1.12rem; color: var(--gold-bright);
+  background: rgba(28, 10, 12, 0.92); border: 1.5px solid rgba(207, 161, 68, 0.75);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.68);
+}
+.mobile-float-btn:active { transform: scale(0.94); }
+.mobile-float-btn.active { border-color: #fff2be; background: linear-gradient(180deg, #8b201a, #4d0d0b); }
+
+.mobile-back-btn {
+  position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); z-index: 56;
+  width: 44px; height: 44px; font-size: 1.2rem; font-weight: 800;
+}
+.duel-immersive.is-mobile-stage.is-landscape .mobile-float-btn { width: 36px; height: 36px; font-size: 0.96rem; }
+.duel-immersive.is-mobile-stage.is-landscape .mobile-back-btn { bottom: max(10px, env(safe-area-inset-bottom)); }
+
+/* Khung tóm tắt lá bài ngay trong Card Menu trên mobile để đọc rõ chữ khi chạm */
+.card-menu-preview {
+  display: flex; flex-direction: column; gap: 0.22rem; padding: 0.34rem 0.4rem; border-radius: 4px;
+  background: rgba(20, 6, 7, 0.78); border: 1px solid rgba(207, 161, 68, 0.45); font-size: 0.72rem;
+}
+.card-menu-stats { font-family: var(--font-serif); font-weight: 800; color: var(--gold-bright); font-size: 0.84rem; }
+.card-menu-desc { color: var(--text-light); font-size: 0.92rem; line-height: 1.44; max-height: 120px; overflow-y: auto; }
+
+/* Giữ cỡ chữ lá bài chuẩn trong đấu trường đã co tỷ lệ (tránh bị thu nhỏ 2 lần) */
+.duel-immersive.is-mobile-stage .ygo-mini-name { font-size: 0.61rem; }
+.duel-immersive.is-mobile-stage .ygo-el-sm { width: 14px; height: 14px; }
+.duel-immersive.is-mobile-stage .ygo-mini-tribe { font-size: 0.5rem; }
+.duel-immersive.is-mobile-stage .ygo-mini-stats { font-size: 0.52rem; gap: 4px; }
+
+/* Chống chồng thông tin trên mọi màn hình phụ (Deck Builder, Kho Bài, Modal, Tài khoản, Cài đặt) ở điện thoại */
+@media (max-width: 980px) {
+  .deck-layout .detail-column { position: static; top: auto; }
+  .db-side-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .hub-center-area { align-items: flex-start; }
+  .hub-menu-stack { margin: auto 0; }
+  .hub-sound-popover { right: -28px; width: min(276px, calc(100vw - 16px)); }
+  .deck-toolbar { flex-direction: column; align-items: stretch; gap: 0.45rem; }
+  .deck-toolbar-group { width: 100%; }
+  .deck-toolbar-group .deck-select { width: 100%; min-width: 0; max-width: 100%; font-size: 0.78rem; }
+  .deck-toolbar-group .btn { flex: 1 1 auto; }
+  .db-visual-grid, .db-visual-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.36rem; max-height: 46dvh; }
+  .zone-card-grid, .picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.36rem; }
+  .zone-modal-box, .modal-box { padding: 0.68rem 0.65rem; max-height: 90dvh; }
+  .effect-popup-frame { max-height: 88dvh; }
+  .effect-popup-inner { padding: 0.9rem 0.85rem; }
+  .mobile-rotate-pill { max-width: calc(100vw - 120px); padding: 0.4rem 0.62rem; font-size: 0.72rem; gap: 0.35rem; }
+}
+@media (max-width: 480px) {
+  .zone-preview-bar { flex-direction: column; align-items: center; text-align: center; gap: 0.48rem; padding: 0.5rem; }
+  .zone-prev-info { width: 100%; text-align: left; }
+  .zone-prev-text { font-size: 0.86rem; }
+  .opt-footer { flex-direction: column; gap: 0.48rem; }
+}
+@media (max-width: 390px) {
+  .cl-grid, .db-visual-grid, .db-visual-grid.compact, .zone-card-grid, .picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hub-title { font-size: 0.94rem; }
+}

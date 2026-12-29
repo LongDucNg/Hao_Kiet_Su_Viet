@@ -1,0 +1,19 @@
+# Firebase local deploy cache & debug logs
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+ui-debug.log
+
+# Dependencies & environment secrets
+node_modules/
+.env
+.env.*
+*firebase-adminsdk*.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.tmp

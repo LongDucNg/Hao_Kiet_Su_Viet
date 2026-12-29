@@ -1,0 +1,211 @@
+/* Giao diện Đấu 2vs2 Tag Duel — Bố cục 4 góc cân xứng: 2A (trái trên) · 2B (phải trên) · Bạn (trái dưới) · Đồng đội (phải dưới) · Sân 6×4 ở giữa */
+
+.tag-immersive .tag-arena-grid { grid-template-columns: 244px 48px minmax(0, 1fr) 208px; gap: 0.42rem; }
+.tag-immersive .tag-brocade-mat { width: min(100%, clamp(580px, calc((100dvh - 208px) * 1.54), 1080px)); }
+.tag-immersive .tag-board-row {
+  grid-template-columns: minmax(0, 1fr) calc(6 * ((100% - 7 * 0.34rem) / 8) + 5 * 0.34rem) minmax(0, 1fr);
+  gap: 0.34rem;
+}
+.tag-immersive .tag-slots-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.34rem; }
+
+/* 4 bảng LP đặt 4 góc thoáng rộng, tuyệt đối không chồng khung Soi bài */
+.tag-left-hud { gap: 0.34rem; overflow: hidden; }
+.tag-left-hud .ygo-art-frame { aspect-ratio: 16 / 9; max-height: 152px; }
+.tag-left-hud .ygo-text-box { min-height: 0; }
+.tag-left-hud .ygo-effect-body { font-size: 0.88rem; line-height: 1.4; }
+.tag-corner-slot { width: 100%; flex: 0 0 auto; }
+
+.tag-right-hud {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: space-between;
+  gap: 0.36rem; padding: 0; height: 100%; min-height: 0; min-width: 0;
+}
+.tag-right-center {
+  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0.2rem 0;
+}
+.tag-ctrl-dock {
+  position: relative; width: 100%; max-width: 184px; padding: 0.52rem 0.54rem; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 0.48rem;
+  border: 1px solid rgba(232, 194, 114, 0.44);
+  background: linear-gradient(180deg, rgba(38, 10, 12, 0.9) 0%, rgba(18, 5, 7, 0.95) 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 234, 174, 0.18);
+}
+.tag-ctrl-dock::before {
+  content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #f5d887, transparent); pointer-events: none;
+}
+.tag-ctrl-icons {
+  width: 100%; display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem !important;
+  padding: 0.22rem; border-radius: 8px; background: rgba(10, 3, 4, 0.52); border: 1px solid rgba(207, 161, 68, 0.22);
+}
+.tag-ctrl-icons .rail-icon-btn { width: 100%; height: 32px; border-radius: 6px; font-size: 0.96rem; background: rgba(46, 14, 16, 0.72); border-color: rgba(207, 161, 68, 0.35); }
+.tag-ctrl-icons .rail-icon-btn:hover { background: rgba(124, 26, 20, 0.85); border-color: var(--gold-bright); }
+.tag-ctrl-sep { width: 78%; height: 1px; background: linear-gradient(90deg, transparent, rgba(232, 194, 114, 0.42), transparent); }
+.tag-ctrl-dock .rail-mid-orb { flex: 0 0 auto; display: grid; place-items: center; padding: 0.08rem 0; }
+.tag-ctrl-dock .chain-orb-btn { width: 64px; height: 64px; }
+.tag-ctrl-foot {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.3rem;
+  padding-top: 0.36rem; border-top: 1px solid rgba(207, 161, 68, 0.22);
+}
+.tag-rail-speed { flex-direction: row !important; justify-content: flex-start; width: auto !important; gap: 0.24rem; }
+.tag-rail-speed .rail-pill-btn { width: auto; min-width: 38px; padding: 0.2rem 0.46rem; font-size: 0.66rem; }
+.tag-ctrl-foot .rail-match-tag { max-width: 92px; font-size: 0.62rem; text-align: right; color: #e2caa0; }
+
+.tag-lp-card {
+  position: relative; width: 100%; padding: 0.34rem 0.46rem; gap: 0.18rem; min-width: 0; overflow: hidden;
+  border-width: 1.5px; transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.tag-lp-card.team-ally { border-color: rgba(96, 178, 255, 0.65); }
+.tag-lp-card.team-opp { border-color: rgba(240, 96, 86, 0.65); }
+.tag-lp-card.active { border-color: var(--gold-bright); box-shadow: 0 0 14px rgba(245, 216, 135, 0.52), inset 0 0 0 1px rgba(245, 216, 135, 0.35); }
+.tag-lp-card.eliminated { opacity: 0.48; border-color: #7c1c1c; }
+.tag-lp-head { display: flex; align-items: center; gap: 0.28rem; min-width: 0; }
+.tag-seat-chip {
+  flex: 0 0 auto; padding: 0.05rem 0.28rem; border-radius: 4px;
+  background: #6f1a14; color: #fae29f; font-size: 0.62rem; font-weight: 900; line-height: 1.1; border: 1px solid var(--gold);
+}
+.tag-lp-card.team-ally .tag-seat-chip, .tag-hand-owner-bar .tag-seat-chip { background: #16488a; border-color: #7cc6ff; color: #e8f5ff; }
+.tag-lp-name { font-family: var(--font-serif); font-size: 0.78rem; color: #fff2d4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }
+.tag-role-pill { flex: 0 0 auto; font-size: 0.56rem; font-weight: 700; color: var(--text-muted); padding: 0.05rem 0.28rem; border-radius: 999px; background: rgba(255, 240, 200, 0.07); }
+.tag-elim-pill { flex: 0 0 auto; font-size: 0.52rem; font-weight: 900; padding: 0.04rem 0.24rem; border-radius: 999px; background: #5a0f0f; color: #ffb2a8; border: 1px solid #d94c42; }
+.tag-lp-row { display: flex; align-items: center; justify-content: space-between; gap: 0.24rem; min-width: 0; }
+.tag-lp-card .lp-value { font-size: 1.12rem; line-height: 1.05; flex: 0 0 auto; }
+.tag-piles-meta { display: inline-flex; gap: 0.16rem; flex-wrap: nowrap; min-width: 0; }
+.tag-pile-chip {
+  appearance: none; border: 0; margin: 0; font-family: inherit; line-height: 1.15;
+  font-size: 0.56rem; font-weight: 800; color: var(--text-muted); padding: 0.06rem 0.22rem;
+  border-radius: 3px; background: rgba(255, 240, 200, 0.09); white-space: nowrap;
+}
+.tag-pile-chip.clickable { cursor: pointer; color: var(--gold-bright); border: 1px solid rgba(207, 161, 68, 0.52); }
+.tag-pile-chip.clickable:hover { background: rgba(207, 161, 68, 0.25); }
+.tag-lp-card .lp-bar { height: 6px; }
+.tag-lp-card .hud-clock-row { justify-content: space-between; gap: 0.2rem; }
+.tag-lp-card .clock-pill { font-size: 0.58rem; padding: 0.08rem 0.26rem; }
+
+/* Hàng trên: bài tay úp của đối thủ đang lượt */
+.tag-top-hands { justify-content: center; align-items: flex-end; padding: 0 0.5rem; }
+.tag-opp-backs { display: flex; align-items: flex-end; justify-content: center; gap: 0.32rem; }
+
+/* Nhãn chủ ghế (1A/1B/2A/2B) ghim cạnh trên mỗi lá trên sân chung 6 ô */
+.tag-owner-badge {
+  position: absolute; top: -7px; left: 2px; z-index: 8; pointer-events: none;
+  padding: 0 4px; border-radius: 3px; max-width: calc(100% - 4px);
+  font-size: 0.52rem; font-weight: 900; line-height: 1.25;
+  background: rgba(16, 4, 6, 0.95); color: #fae29f; border: 1px solid rgba(207, 161, 68, 0.82);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Khu vực tay bài dưới: tự đổi giữa tay của bạn <-> tay thật của đồng đội (cùng phe) <-> thanh ẩn bài đối thủ */
+.tag-hand-dock { flex-direction: column; align-items: center; gap: 0.16rem; padding-top: 0.08rem; }
+.tag-hand-owner-bar {
+  display: inline-flex; align-items: center; gap: 0.36rem; max-width: 96%;
+  padding: 0.14rem 0.62rem; border-radius: 999px; font-size: 0.7rem;
+  background: rgba(14, 42, 76, 0.88); border: 1px solid rgba(116, 196, 255, 0.72); color: #e8f5ff;
+}
+.tag-hand-owner-bar.is-self { background: rgba(74, 42, 10, 0.88); border-color: rgba(245, 216, 135, 0.78); color: #fff6dc; }
+.tag-hand-owner-bar.is-self .tag-seat-chip { background: #7a4c0e; border-color: #ffe285; color: #fff8de; }
+.tag-hand-owner-bar strong { font-family: var(--font-serif); font-size: 0.74rem; white-space: nowrap; }
+.tag-hand-owner-tag { color: #ffe7a8; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hk-card.is-ally-view { border-color: rgba(116, 196, 255, 0.72); }
+.hk-card.is-ally-view:hover { transform: translateY(-10px) scale(1.04); }
+
+.tag-watch-wrap { width: 100%; display: flex; justify-content: center; }
+.tag-turn-watch-bar {
+  width: min(100%, 760px); padding: 0.44rem 0.78rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; border-width: 1.5px;
+}
+.tag-turn-watch-bar.is-opp { border-color: rgba(240, 96, 86, 0.82); box-shadow: 0 0 14px rgba(224, 64, 52, 0.28); }
+.tag-watch-info { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.14rem; }
+.tag-watch-head { display: flex; align-items: center; gap: 0.34rem; min-width: 0; }
+.tag-watch-name { font-family: var(--font-serif); font-size: 0.84rem; color: #fff4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-watch-phase { font-size: 0.66rem; font-weight: 800; color: var(--gold-bright); padding: 0.05rem 0.34rem; border-radius: 999px; background: rgba(207, 161, 68, 0.16); border: 1px solid rgba(207, 161, 68, 0.5); white-space: nowrap; }
+.tag-live-action-text { font-size: 0.78rem; font-weight: 700; color: #ffe7a8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-watch-hand { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+.tag-watch-card-back { width: 26px; height: 37px; border-radius: 3px; overflow: hidden; border: 1px solid rgba(245, 216, 135, 0.78); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65); display: block; }
+.tag-watch-back-svg { width: 100%; height: 100%; display: block; }
+.tag-watch-more { font-size: 0.68rem; font-weight: 800; color: var(--gold-bright); }
+.tag-watch-count { margin-left: 0.2rem; }
+
+/* Sân 2vs2 mobile stage (1260×690): giữ nguyên 4 góc LP 2A/2B/1B/1A quanh sân trên cả dọc & ngang */
+#screen-tag.is-mobile-stage .duel-stage-viewport {
+  width: calc(1260px * var(--arena-scale, 0.31));
+  height: calc(690px * var(--arena-scale, 0.31));
+}
+#screen-tag.is-mobile-stage .tag-arena-grid { width: 1260px; height: 690px; grid-template-columns: 234px 46px minmax(0, 1fr) 198px; }
+#screen-tag.is-mobile-stage.is-portrait .tag-arena-grid { grid-template-columns: 196px 44px minmax(0, 1fr) 186px; }
+#screen-tag.is-mobile-stage .tag-brocade-mat { width: 100%; max-width: 744px; }
+#screen-tag.is-mobile-stage .tag-board-row {
+  grid-template-columns: minmax(0, 1fr) calc(6 * ((100% - 7 * 0.32rem) / 8) + 5 * 0.32rem) minmax(0, 1fr);
+  gap: 0.32rem;
+}
+#screen-tag.is-mobile-stage .tag-slots-6 { gap: 0.32rem; }
+#screen-tag.is-mobile-stage .tag-right-hud { justify-content: space-between; }
+#screen-tag.is-mobile-stage .tag-right-center .rail-mid-orb { flex: 0 0 auto; }
+#screen-tag.is-mobile-stage .tag-right-center .rail-top-icons, #screen-tag.is-mobile-stage .tag-right-center .rail-match-tag, #screen-tag.is-mobile-stage .tag-ctrl-sep { display: none; }
+#screen-tag.is-mobile-stage .tag-ctrl-dock { padding: 0.42rem; gap: 0.36rem; }
+#screen-tag.is-mobile-stage .tag-ctrl-foot { justify-content: center; border-top: 0; padding-top: 0; }
+
+/* Popup 2 bước Chọn Mộ → Chọn bài trong Mộ (Hồi Sinh Hào Kiệt & hiệu ứng Mộ dùng chung 1vs1 + 2vs2) */
+.grave-picker-modal, .pos-picker-modal {
+  max-width: 680px; width: min(680px, 96vw); max-height: calc(100dvh - 1.5rem);
+  padding: 0.9rem 1.05rem; display: flex; flex-direction: column; gap: 0.65rem;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+}
+.pos-picker-modal { max-width: 480px; }
+.effect-popup-frame:has(.gp-grave-grid) { width: min(94%, 580px); }
+.gp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; text-align: left; }
+.gp-kicker { display: block; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-bright); }
+.gp-title { margin: 0.14rem 0 0; font-family: var(--font-serif); font-size: 1.02rem; color: #fff6e0; }
+.gp-close-x { width: 32px; height: 32px; min-height: 0; padding: 0; font-size: 1.05rem; flex: 0 0 32px; }
+.gp-grave-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+.gp-grave-card {
+  appearance: none; text-align: left; cursor: pointer; padding: 0.68rem 0.78rem; border-radius: 9px;
+  display: flex; flex-direction: column; gap: 0.44rem; color: #fff4da;
+  background: linear-gradient(160deg, rgba(36, 12, 14, 0.94), rgba(18, 6, 8, 0.96));
+  border: 1.5px solid rgba(207, 161, 68, 0.45); transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.gp-grave-card.is-ally { border-color: rgba(96, 178, 255, 0.62); }
+.gp-grave-card.is-opp { border-color: rgba(240, 96, 86, 0.62); }
+.gp-grave-card.has-targets:hover { transform: translateY(-2px); border-color: var(--gold-bright); box-shadow: 0 8px 20px rgba(245, 216, 135, 0.28); }
+.gp-grave-card.is-empty { opacity: 0.42; cursor: not-allowed; }
+.gp-grave-top { display: flex; align-items: center; gap: 0.36rem; min-width: 0; }
+.gp-grave-card.is-ally .tag-seat-chip { background: #16488a; border-color: #7cc6ff; color: #e8f5ff; }
+.gp-grave-name { font-family: var(--font-serif); font-size: 0.88rem; color: #fff6dc; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-role-tag { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
+.gp-grave-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; font-size: 0.74rem; color: #d9c49e; }
+.gp-valid-pill { padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 800; color: #1f0e05; background: linear-gradient(180deg, #fae29f, #cfa144); }
+.gp-valid-pill.zero { background: rgba(255, 240, 200, 0.08); color: var(--text-muted); }
+.gp-tabs { display: flex; flex-wrap: wrap; gap: 0.34rem; }
+.gp-tab {
+  appearance: none; cursor: pointer; padding: 0.28rem 0.64rem; border-radius: 999px; font-size: 0.74rem; font-weight: 800;
+  color: #f4e6cc; background: rgba(30, 10, 12, 0.88); border: 1px solid rgba(207, 161, 68, 0.42);
+}
+.gp-tab.active { background: linear-gradient(180deg, #fae29f, #cfa144); color: #1d0c05; border-color: #fff2be; }
+.gp-card-grid .picker-card-visual.active { outline: 2.5px solid var(--gold-bright); outline-offset: 1px; box-shadow: 0 0 14px rgba(245, 216, 135, 0.55); }
+.gp-preview { align-items: center; }
+.gp-exec-btn { flex: 0 0 auto; white-space: nowrap; min-height: 36px; padding: 0.38rem 0.82rem; font-size: 0.8rem; }
+.gp-foot { display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; flex-wrap: wrap; }
+.gp-pos-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.55rem; }
+.gp-pos-btn { min-height: 44px; font-size: 0.92rem; }
+@media (max-width: 560px) { .gp-grave-grid { grid-template-columns: 1fr; } .gp-preview { flex-direction: column; } .gp-exec-btn { width: 100%; } }
+
+/* Modal sảnh chờ tạo / vào phòng 2vs2 (cuộn mượt 100dvh trên điện thoại) */
+.tag-lobby-modal {
+  max-width: 600px; width: min(600px, 100%); max-height: calc(100dvh - 1.5rem); margin: auto;
+  padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.55rem;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
+}
+.tag-lobby-tabs { display: flex; flex-wrap: wrap; gap: 0.36rem; }
+.tag-lobby-tabs .btn { flex: 1 1 140px; font-size: 0.78rem; padding: 0.42rem 0.55rem; }
+.tag-lobby-body { display: flex; flex-direction: column; gap: 0.5rem; }
+.tag-lobby-row { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.tag-lobby-row label { min-width: 118px; font-size: 0.8rem; font-weight: 700; color: var(--gold-bright); }
+.tag-lobby-row .deck-input { flex: 1 1 160px; min-width: 0; }
+.tag-room-box { padding: 0.6rem 0.72rem; border-radius: 6px; background: rgba(16, 4, 6, 0.86); border: 1.5px solid var(--gold); display: flex; flex-direction: column; gap: 0.42rem; }
+.tag-room-code-big { font-family: var(--font-serif); font-size: 1.38rem; font-weight: 900; letter-spacing: 0.14em; color: #ffe79a; }
+.tag-room-url { margin: 0; word-break: break-all; font-size: 0.72rem; color: var(--text-muted); }
+.tag-seat-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.34rem; }
+.tag-seat-pill { padding: 0.3rem 0.46rem; border-radius: 5px; font-size: 0.72rem; background: rgba(34, 10, 12, 0.92); border: 1px solid rgba(207, 161, 68, 0.4); color: #e8d4ad; }
+.tag-seat-pill.filled { border-color: #6bd498; color: #c4f9d9; }
+.tag-seat-pill.is-ai { border-color: #6ea8e8; color: #c4e1ff; }
+.tag-status-msg { font-size: 0.78rem; color: #90f2c8; margin: 0; }
+.tag-error-msg { font-size: 0.78rem; color: #ffaba0; background: rgba(98, 16, 16, 0.78); border: 1px solid #d94c42; border-radius: 6px; padding: 0.45rem 0.6rem; margin: 0; }

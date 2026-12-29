@@ -1,0 +1,256 @@
+/* Hệ biến màu, kiểu chữ, khung viền Hoàng Triều và nút bấm — Hào Kiệt Sử Việt */
+
+:root {
+  --crimson-deep: #1b0607;
+  --crimson-mat: #520c10;
+  --crimson-core: #2c0608;
+  --vermilion: #b82920;
+  --vermilion-bright: #e04637;
+
+  --gold-bright: #f5d887;
+  --gold: #cfa144;
+  --gold-deep: #8a621c;
+  --bronze: #704e2b;
+  --bronze-dark: #3a2614;
+  --jade-bronze: #2a6e5b;
+
+  --parchment-light: #f3e2bc;
+  --parchment-mid: #e1c58e;
+  --parchment-edge: #be9859;
+  --ink-dark: #24150c;
+  --ink-muted: #5c4028;
+
+  --text-light: #f7ecd4;
+  --text-muted: #ccb488;
+  --font-serif: "Noto Serif", "Palatino Linotype", "Cambria", "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --bg-drum: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23cfa144' stroke-opacity='0.06' stroke-width='1'%3E%3Ccircle cx='80' cy='80' r='70'/%3E%3Ccircle cx='80' cy='80' r='54'/%3E%3Ccircle cx='80' cy='80' r='36'/%3E%3Ccircle cx='80' cy='80' r='14'/%3E%3Cpath d='M80 10 L83 34 L80 44 L77 34 Z M80 150 L83 126 L80 116 L77 126 Z M10 80 L34 77 L44 80 L34 83 Z M150 80 L126 77 L116 80 L126 83 Z M30 30 L49 45 L55 55 L45 49 Z M130 30 L111 45 L105 55 L115 49 Z M30 130 L49 115 L55 105 L45 111 Z M130 130 L111 115 L105 105 L115 111 Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  caret-color: transparent;
+}
+input, textarea, select, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--gold-bright);
+}
+
+body {
+  overflow-x: clip;
+  color: var(--text-light);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  background-color: var(--crimson-deep);
+  background-image:
+    var(--bg-drum),
+    radial-gradient(ellipse at top, rgba(114, 24, 22, 0.55), transparent 58%),
+    radial-gradient(ellipse at bottom, rgba(74, 48, 20, 0.35), transparent 60%),
+    linear-gradient(180deg, #1b0607 0%, #24090b 52%, #150506 100%);
+}
+
+h1, h2, h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--gold-bright);
+}
+
+p { margin: 0; }
+a { color: inherit; }
+
+.muted { color: var(--text-muted); }
+.small { font-size: 0.8rem; }
+.hidden { display: none !important; }
+
+/* Khung bảng viền chỉ vàng đôi góc vát nhẹ */
+.imperial-panel {
+  position: relative;
+  background:
+    var(--bg-drum),
+    linear-gradient(165deg, rgba(64, 15, 17, 0.94), rgba(29, 7, 9, 0.96));
+  border: 1px solid var(--gold);
+  box-shadow:
+    inset 0 0 0 3px rgba(27, 6, 7, 0.82),
+    inset 0 0 0 4px rgba(207, 161, 68, 0.38),
+    0 10px 26px rgba(0, 0, 0, 0.45);
+  clip-path: polygon(
+    10px 0, calc(100% - 10px) 0,
+    100% 10px, 100% calc(100% - 10px),
+    calc(100% - 10px) 100%, 10px 100%,
+    0 calc(100% - 10px), 0 10px
+  );
+}
+
+.divider {
+  border: 0;
+  height: 1px;
+  margin: 0.7rem 0;
+  background: linear-gradient(90deg, transparent, rgba(207, 161, 68, 0.55), transparent);
+}
+
+/* Hệ thống nút bấm khắc đồng cổ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.48rem 0.9rem;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.16s ease, box-shadow 0.16s ease;
+  border: 1px solid var(--gold);
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-gold {
+  color: var(--ink-dark);
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, #fae29f 0%, #cfa144 58%, #9b7021 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 232, 0.65), 0 3px 10px rgba(0, 0, 0, 0.38);
+}
+
+.btn-vermilion {
+  color: #fff5e3;
+  border-color: #f0a782;
+  background: linear-gradient(180deg, #d83b2d 0%, #a32018 65%, #73130f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 210, 190, 0.38), 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.btn-bronze {
+  color: var(--gold-bright);
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #624222 0%, #3a2614 100%);
+  box-shadow: inset 0 1px 0 rgba(245, 216, 135, 0.25), 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.btn-danger {
+  color: #ffe8e2;
+  border-color: #e87a68;
+  background: linear-gradient(180deg, #7f1c18 0%, #4d0d0c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 190, 175, 0.2), 0 3px 10px rgba(0, 0, 0, 0.38);
+}
+
+.btn-action {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 0.55rem 0.85rem;
+}
+
+.btn-action::after {
+  content: "›";
+  font-size: 1.05rem;
+  color: var(--gold-bright);
+  opacity: 0.85;
+}
+
+.btn-danger.btn-action::after {
+  content: "×";
+  color: #f7ada0;
+}
+
+/* Hộp Chuỗi hiệu ứng & chọn bài tương tác */
+.prompt-panel { padding: 0.72rem 0.9rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.prompt-title { font-size: 0.92rem; color: var(--gold-bright); line-height: 1.25; }
+.chain-box { display: flex; flex-direction: column; gap: 0.42rem; }
+.chain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.28rem; }
+.chain-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.36rem;
+  padding: 0.32rem 0.52rem; border-radius: 3px; font-size: 0.8rem;
+  background: rgba(22, 6, 8, 0.78); border-left: 3px solid var(--gold-bright);
+}
+.chain-item.negated { opacity: 0.65; border-left-color: #d95d4e; text-decoration: line-through; }
+.chain-num {
+  padding: 0.08rem 0.38rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
+  color: var(--ink-dark); background: var(--gold-bright);
+}
+.chain-meta { color: var(--text-muted); font-size: 0.76rem; }
+.prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.42rem; }
+.prompt-btn { min-height: 32px; padding: 0.32rem 0.7rem; font-size: 0.78rem; }
+.prompt-btn-sm { min-height: 26px; padding: 0.2rem 0.48rem; font-size: 0.7rem; }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.4rem; }
+.picker-item {
+  display: flex; flex-direction: column; gap: 0.26rem; padding: 0.36rem;
+  border-radius: 4px; background: rgba(24, 7, 8, 0.78); border: 1px solid rgba(207, 161, 68, 0.5);
+}
+.picker-info-btn {
+  appearance: none; border: 0; background: transparent; padding: 0.14rem 0.2rem;
+  color: var(--gold-bright); font-family: var(--font-serif); font-size: 0.78rem; font-weight: 700;
+  text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.picker-info-btn:hover { text-decoration: underline; }
+.picker-info-btn:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+
+.deck-select {
+  min-height: 38px;
+  max-width: 100%;
+  flex: 1 1 160px;
+  padding: 0.42rem 0.65rem;
+  border-radius: 3px;
+  border: 1px solid var(--gold);
+  background: linear-gradient(180deg, #4b3119 0%, #2a1a0d 100%);
+  color: var(--gold-bright);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.deck-select:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.deck-select option { background: #261210; color: var(--gold-bright); }
+
+/* Điều khiển âm thanh & ngôn ngữ gọn trên topbar */
+.lang-toggle-btn { min-height: 34px; padding: 0.25rem 0.55rem; font-size: 0.76rem; white-space: nowrap; }
+.audio-mute-btn { min-width: 38px; padding: 0.35rem 0.55rem; font-size: 1rem; line-height: 1; }
+.audio-slider {
+  width: 78px; max-width: 24vw; accent-color: var(--gold-bright);
+  cursor: pointer; vertical-align: middle;
+}
+@media (max-width: 520px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-meta { flex-wrap: wrap; width: 100%; justify-content: flex-start; gap: 0.38rem; }
+  .audio-slider { width: 68px; }
+}
+
+/* Thanh cuộn tinh tế */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(20, 6, 7, 0.7); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--gold-deep), var(--bronze));
+  border-radius: 4px;
+}

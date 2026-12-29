@@ -1,0 +1,250 @@
+/* Hiệu ứng VFX chiến trường thuần GPU (transform + opacity 60fps — mượt, không giật, không blur nặng) */
+
+@keyframes vfxRingBurst { 0% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.28); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
+@keyframes vfxPillarRise { 0% { opacity: 0; transform: translate(-50%, -45%) scaleX(0.4) scaleY(0.25); } 35% { opacity: 0.88; transform: translate(-50%, -62%) scaleX(1) scaleY(1.06); } 100% { opacity: 0; transform: translate(-50%, -76%) scaleX(1.25) scaleY(1.2); } }
+@keyframes vfxSparkOut { 0% { opacity: 1; transform: rotate(var(--ang)) translateX(4px) scale(1); } 100% { opacity: 0; transform: rotate(var(--ang)) translateX(56px) scale(0.16); } }
+@keyframes vfxSigilSpin { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); } 38% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.08) rotate(80deg); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.28) rotate(160deg); } }
+@keyframes vfxSetStamp { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } 40% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.96); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.16); } }
+@keyframes vfxSetCardSlam { 0% { opacity: 0.25; transform: translate3d(0, -14px, 0) scale(1.05); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+@keyframes vfxSlashSweepA { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-42deg) scaleX(0); } 36% { opacity: 1; transform: translate(-50%, -50%) rotate(-42deg) scaleX(1.14); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(-42deg) scaleX(1.24); } }
+@keyframes vfxSlashSweepB { 0%, 14% { opacity: 0; transform: translate(-50%, -50%) rotate(42deg) scaleX(0); } 50% { opacity: 1; transform: translate(-50%, -50%) rotate(42deg) scaleX(1.12); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(42deg) scaleX(1.2); } }
+@keyframes vfxImpactPop { 0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.25); } 45% { opacity: 0.88; transform: translate(-50%, -50%) scale(1.18); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); } }
+@keyframes vfxCalloutFloat { 0% { opacity: 0; transform: translate(-50%, 6px) scale(0.9); } 24%, 76% { opacity: 1; transform: translate(-50%, -16px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -30px) scale(0.96); } }
+@keyframes vfxArrowDraw { 0% { stroke-dashoffset: 600; opacity: 0.25; } 38%, 80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes vfxReticleSpin { 0% { opacity: 0; transform: scale(1.4); } 36%, 80% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.78); } }
+@keyframes vfxBoardShake { 0%, 100% { transform: translate3d(0, 0, 0); } 25% { transform: translate3d(-4px, 2px, 0); } 55% { transform: translate3d(4px, -2px, 0); } 80% { transform: translate3d(-2px, 1px, 0); } }
+@keyframes vfxGhostDissolve {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  16% { opacity: 1; transform: translate3d(-2.5px, -1px, 0) scale(1.03); }
+  30% { opacity: 1; transform: translate3d(2.5px, 1px, 0) scale(1.02); }
+  100% { opacity: 0; transform: translate3d(0, -16px, 0) scale(0.74); }
+}
+@keyframes vfxGhostCrack {
+  0% { opacity: 0; }
+  22% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+@keyframes endCrestPop { 0% { opacity: 0; transform: scale(0.6) translateY(12px); } 22%, 82% { opacity: 1; transform: scale(1) translateY(0); } 100% { opacity: 0; transform: scale(1.06) translateY(-8px); } }
+@keyframes endSparkRise { 0% { opacity: 0; transform: translate3d(0, 42vh, 0) scale(0.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate3d(0, -40vh, 0) scale(1.18); } }
+@keyframes endAshFall { 0% { opacity: 0; transform: translate3d(0, -38vh, 0) rotate(0deg); } 25% { opacity: 0.85; } 100% { opacity: 0; transform: translate3d(0, 42vh, 0) rotate(180deg); } }
+
+.anim-set-slam { animation: vfxSetCardSlam 0.5s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform, opacity; }
+.anim-board-shake { animation: vfxBoardShake 0.34s ease-out; will-change: transform; }
+
+/* Lớp VFX định vị đúng ô bài */
+.slot-vfx { position: absolute; width: 0; height: 0; z-index: 44; pointer-events: none; contain: layout style; }
+.vfx-ring {
+  position: absolute; left: 0; top: 0; width: 76px; height: 76px; border-radius: 50%;
+  border: 2.5px solid #ffe27a; will-change: transform, opacity;
+  animation: vfxRingBurst 0.64s ease-out forwards;
+}
+.vfx-pillar {
+  position: absolute; left: 0; top: 0; width: 58px; height: 140px; border-radius: 999px;
+  background: linear-gradient(180deg, transparent, rgba(255, 232, 148, 0.56) 45%, rgba(255, 196, 68, 0.68) 72%, transparent);
+  will-change: transform, opacity; animation: vfxPillarRise 0.66s ease-out forwards;
+}
+.vfx-sparks { position: absolute; left: 0; top: 0; }
+.vfx-spark {
+  position: absolute; left: -3px; top: -2px; width: 12px; height: 3.5px; border-radius: 999px;
+  background: linear-gradient(90deg, #fff8d6, #f5b93b); will-change: transform, opacity;
+  animation: vfxSparkOut 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.vfx-set .vfx-ring { border-color: #e6a868; }
+.vfx-set-seal {
+  position: absolute; left: 0; top: 0; width: 62px; height: 84px; border-radius: 5px;
+  border: 2px solid #f5d887; background: rgba(118, 22, 18, 0.38);
+  will-change: transform, opacity; animation: vfxSetStamp 0.54s ease-out forwards;
+}
+
+.vfx-sigil {
+  position: absolute; left: 0; top: 0; width: 80px; height: 80px; border-radius: 50%;
+  border: 2.5px dashed #76f0c8; will-change: transform, opacity;
+  animation: vfxSigilSpin 0.64s ease-out forwards;
+}
+.vfx-activate-spell .vfx-ring { border-color: #76f0c8; }
+.vfx-activate-spell .vfx-spark { background: linear-gradient(90deg, #e8fff7, #48dfa8); }
+.vfx-activate-trap .vfx-sigil, .vfx-activate-trap .vfx-ring { border-color: #ff8cc8; }
+.vfx-activate-trap .vfx-spark { background: linear-gradient(90deg, #ffe8f6, #f058ae); }
+
+.vfx-slash-a, .vfx-slash-b {
+  position: absolute; left: 0; top: 0; width: 118px; height: 7px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #fff7d6 25%, #ff7a42 68%, transparent);
+  will-change: transform, opacity;
+}
+.vfx-slash-a { animation: vfxSlashSweepA 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.vfx-slash-b { animation: vfxSlashSweepB 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.vfx-impact-flash {
+  position: absolute; left: 0; top: 0; width: 62px; height: 62px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 248, 212, 0.9), rgba(255, 108, 48, 0.55) 52%, transparent 74%);
+  will-change: transform, opacity; animation: vfxImpactPop 0.48s ease-out forwards;
+}
+.vfx-slash .vfx-spark, .vfx-shatter .vfx-spark, .vfx-destroy-ghost .vfx-spark { background: linear-gradient(90deg, #fff0b8, #ff5638); }
+.vfx-shatter-core {
+  position: absolute; left: 0; top: 0; width: 76px; height: 76px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 220, 140, 0.88), rgba(196, 32, 22, 0.65) 50%, transparent 76%);
+  will-change: transform, opacity; animation: vfxImpactPop 0.54s ease-out forwards;
+}
+
+/* Hiệu ứng Ghost Card giữ hình mượt rồi tan biến đúng nhịp khi bài bị hủy */
+.vfx-destroy-ghost { position: absolute; z-index: 42; pointer-events: none; contain: layout style; }
+.vfx-destroy-ghost.is-dissolving { z-index: 45; }
+.ghost-card-body {
+  position: relative; width: 100%; height: 100%; padding: 3px; border-radius: 5px; overflow: hidden;
+  border: 1.5px solid rgba(232, 194, 114, 0.72);
+  background: linear-gradient(165deg, var(--frame-top, #c8a256), var(--frame-bot, #7c5823));
+  display: flex; flex-direction: column; gap: 2px; will-change: transform, opacity;
+}
+.vfx-destroy-ghost.is-dissolving .ghost-card-body {
+  border-color: #ff9c7a;
+  animation: vfxGhostDissolve 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.ghost-name {
+  font-family: var(--font-serif); font-size: 0.6rem; font-weight: 800; color: var(--ink-dark);
+  background: var(--plate-bg, #f1e1bc); padding: 1px 3px; border-radius: 2px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ghost-art { flex: 1 1 0; min-height: 0; border-radius: 2px; overflow: hidden; display: block; }
+.ghost-crack {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 92, 52, 0.58), rgba(255, 226, 138, 0.38) 50%, rgba(168, 22, 18, 0.62));
+}
+.vfx-destroy-ghost.is-dissolving .ghost-crack { animation: vfxGhostCrack 0.52s ease-out forwards; }
+.ghost-embers { display: none; position: absolute; left: 50%; top: 50%; }
+.vfx-destroy-ghost.is-dissolving .ghost-embers { display: block; }
+
+.vfx-callout {
+  position: absolute; left: 0; top: -30px; z-index: 4; white-space: nowrap;
+  padding: 0.14rem 0.5rem; border-radius: 999px;
+  font-family: var(--font-serif); font-size: 0.7rem; font-weight: 800;
+  color: #fff6dc; background: rgba(18, 5, 7, 0.92); border: 1px solid var(--gold-bright);
+  will-change: transform, opacity; animation: vfxCalloutFloat 0.68s ease-out forwards;
+}
+
+.attack-arrow-layer { position: absolute; inset: 0; z-index: 43; pointer-events: none; overflow: visible; }
+.attack-arrow-svg { width: 100%; height: 100%; overflow: visible; }
+.arrow-glow-line, .arrow-core-line { animation: vfxArrowDraw 0.56s ease-out forwards; }
+.arrow-reticle { transform-box: fill-box; transform-origin: center; animation: vfxReticleSpin 0.56s ease-out forwards; }
+
+.end-vfx-stage {
+  position: relative; width: 100vw; height: 100vh; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0.55rem; overflow: hidden;
+}
+.end-vfx-stage.mode-win, .end-vfx-stage.mode-opp-surrender { background: radial-gradient(ellipse at center, rgba(162, 114, 24, 0.3), rgba(14, 4, 6, 0.72) 72%); }
+.end-vfx-stage.mode-lose, .end-vfx-stage.mode-self-surrender { background: radial-gradient(ellipse at center, rgba(132, 16, 18, 0.34), rgba(10, 2, 4, 0.78) 72%); }
+.end-vfx-stage.mode-draw { background: radial-gradient(ellipse at center, rgba(96, 80, 58, 0.28), rgba(14, 6, 8, 0.72) 72%); }
+.end-vfx-particles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.end-spark-rise, .end-ash-fall { position: absolute; will-change: transform, opacity; }
+.end-spark-rise { bottom: 0; border-radius: 50%; background: #ffe27a; animation: endSparkRise 1.85s ease-out forwards; }
+.end-ash-fall { top: 0; border-radius: 2px; background: #e86252; animation: endAshFall 1.95s linear forwards; }
+.end-vfx-crest { position: relative; z-index: 2; will-change: transform, opacity; animation: endCrestPop 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.end-emblem-svg { width: clamp(80px, 12vw, 112px); height: clamp(80px, 12vw, 112px); }
+.ribbon-kicker {
+  font-family: var(--font-sans); font-size: clamp(0.72rem, 1.25vw, 0.88rem); font-weight: 900;
+  letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold-bright);
+}
+.end-vfx-stage .phase-ribbon-bar.ribbon-result, .end-vfx-stage .phase-ribbon-bar.ribbon-result .ribbon-main-text { animation-duration: 2.1s; }
+
+/* Hiển thị số trừ / hồi LP giữa đấu trường — phong cách Hoàng Triều Đông Sơn 60fps */
+@keyframes lpCenterSlam {
+  0% { opacity: 0; transform: translate(-50%, -42%) scale(0.46); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  24% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  76% { opacity: 1; transform: translate(-50%, -51%) scale(1.01); }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(0.95); }
+}
+@keyframes lpCenterFast {
+  0% { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
+  25%, 75% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.98); }
+}
+@keyframes lpSlashExpand {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.12); }
+  24% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.24); }
+}
+@keyframes lpRingFlash {
+  0% { opacity: 0.92; transform: translate(-50%, -50%) scale(0.32); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.05); }
+}
+
+.center-lp-burst {
+  --lp-rim: #f5c962; --lp-num: #ffea9c; --lp-glow: rgba(255, 118, 38, 0.82); --lp-kicker: #ffe28a;
+  --lp-aura: radial-gradient(ellipse at center, rgba(218, 48, 28, 0.56), rgba(168, 86, 18, 0.24) 52%, transparent 74%);
+  --lp-slash: linear-gradient(90deg, transparent, #ff6c32 22%, #fff8dc 50%, #ff6c32 78%, transparent);
+  position: absolute; left: 50%; top: 50%; z-index: 48; pointer-events: none; contain: layout style;
+  display: grid; place-items: center; min-width: clamp(270px, 50%, 440px);
+  will-change: transform, opacity;
+  animation: lpCenterSlam 1.18s cubic-bezier(0.18, 0.96, 0.28, 1) forwards;
+}
+.center-lp-burst.is-fast { animation: lpCenterFast 0.24s ease-out forwards; }
+.center-lp-burst.lp-burst-self {
+  --lp-rim: #ff8c78; --lp-num: #ff8672; --lp-glow: rgba(224, 34, 28, 0.86); --lp-kicker: #ffb8a8;
+  --lp-aura: radial-gradient(ellipse at center, rgba(176, 18, 22, 0.62), rgba(92, 8, 12, 0.26) 54%, transparent 74%);
+  --lp-slash: linear-gradient(90deg, transparent, #e02822 22%, #ffd4c4 50%, #e02822 78%, transparent);
+}
+.center-lp-burst.lp-burst-heal {
+  --lp-rim: #66e6b8; --lp-num: #98ffd8; --lp-glow: rgba(42, 206, 152, 0.78); --lp-kicker: #aefce0;
+  --lp-aura: radial-gradient(ellipse at center, rgba(28, 148, 110, 0.52), rgba(20, 88, 68, 0.2) 54%, transparent 74%);
+  --lp-slash: linear-gradient(90deg, transparent, #38cf9c 22%, #ecfff8 50%, #38cf9c 78%, transparent);
+}
+.lp-burst-aura {
+  position: absolute; left: 50%; top: 50%; width: 380px; height: 164px; border-radius: 50%;
+  transform: translate(-50%, -50%); background: var(--lp-aura); pointer-events: none;
+}
+.lp-burst-ring {
+  position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; border-radius: 50%;
+  border: 2.5px solid var(--lp-rim); will-change: transform, opacity;
+  animation: lpRingFlash 0.64s ease-out forwards;
+}
+.center-lp-burst.is-critical .lp-burst-ring { width: 136px; height: 136px; border-width: 3px; }
+.lp-burst-slash {
+  position: absolute; left: 50%; top: 50%; width: 126%; height: 4px; border-radius: 999px;
+  background: var(--lp-slash); will-change: transform, opacity;
+  animation: lpSlashExpand 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.lp-burst-sparks { position: absolute; left: 50%; top: 50%; }
+.lp-burst-opp .vfx-spark { background: linear-gradient(90deg, #fff6d2, #ff7436); }
+.lp-burst-self .vfx-spark { background: linear-gradient(90deg, #ffe2d8, #e6342a); }
+.lp-burst-heal .vfx-spark { background: linear-gradient(90deg, #e8fff7, #44dfa8); }
+.center-lp-burst.is-fast .lp-burst-ring, .center-lp-burst.is-fast .lp-burst-slash, .center-lp-burst.is-fast .lp-burst-sparks { display: none; }
+
+.lp-burst-plate {
+  position: relative; z-index: 2; width: 100%; padding: 0.46rem 2.2rem 0.54rem;
+  display: flex; flex-direction: column; align-items: center; gap: 0.1rem; text-align: center;
+  background: linear-gradient(90deg, transparent 0%, rgba(16, 4, 6, 0.88) 18%, rgba(28, 6, 9, 0.94) 50%, rgba(16, 4, 6, 0.88) 82%, transparent 100%);
+}
+.lp-burst-plate::before, .lp-burst-plate::after {
+  content: ""; position: absolute; left: 8%; right: 8%; height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--lp-rim) 24%, #fff6d4 50%, var(--lp-rim) 76%, transparent);
+}
+.lp-burst-plate::before { top: 0; }
+.lp-burst-plate::after { bottom: 0; }
+.lp-burst-kicker {
+  font-family: var(--font-sans); font-size: clamp(0.64rem, 1.05vw, 0.78rem); font-weight: 900;
+  letter-spacing: 0.16em; text-transform: uppercase; color: var(--lp-kicker); white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+.lp-burst-value-row { display: inline-flex; align-items: baseline; justify-content: center; gap: 0.28rem; }
+.lp-burst-num {
+  font-family: var(--font-serif); font-size: clamp(2.55rem, 5.2vw, 3.85rem); font-weight: 900;
+  line-height: 0.96; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+  color: var(--lp-num); -webkit-text-stroke: 2.2px #210506; paint-order: stroke fill;
+  text-shadow: 0 3px 0 #2e0607, 0 6px 16px rgba(0, 0, 0, 0.92), 0 0 22px var(--lp-glow);
+}
+.center-lp-burst.is-critical .lp-burst-num { font-size: clamp(2.9rem, 5.9vw, 4.3rem); }
+.lp-burst-unit {
+  font-family: var(--font-serif); font-size: clamp(0.95rem, 1.6vw, 1.24rem); font-weight: 900;
+  letter-spacing: 0.08em; color: var(--lp-kicker); -webkit-text-stroke: 1.4px #210506; paint-order: stroke fill;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+.lp-burst-summary {
+  margin-top: 0.12rem; padding: 0.12rem 0.72rem; border-radius: 999px;
+  font-family: var(--font-sans); font-size: clamp(0.68rem, 1.05vw, 0.8rem); font-weight: 800;
+  letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: #fff6e0; background: rgba(14, 4, 5, 0.86); border: 1px solid var(--lp-rim);
+}
+#screen-duel.is-mobile-stage .center-lp-burst { min-width: 410px; }
+#screen-duel.is-mobile-stage .lp-burst-num { font-size: 4.1rem; }
+#screen-duel.is-mobile-stage .center-lp-burst.is-critical .lp-burst-num { font-size: 4.65rem; }
+#screen-duel.is-mobile-stage .lp-burst-kicker, #screen-duel.is-mobile-stage .lp-burst-summary { font-size: 0.9rem; }

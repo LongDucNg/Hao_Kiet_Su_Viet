@@ -1,0 +1,105 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "rooms": {
+      "$code": {
+        "meta": {
+          ".read": "auth != null && (data.child('expiresAt').val() > now || !data.exists())",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.child('hostUid').val() === auth.uid) || (data.child('expiresAt').val() > now && (!data.child('guestUid').exists() || data.child('guestUid').val() === auth.uid) && newData.child('hostUid').val() === data.child('hostUid').val() && newData.child('startingPlayer').val() === data.child('startingPlayer').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val() && newData.child('status').val() === data.child('status').val() && newData.child('guestUid').val() === auth.uid))"
+        },
+        "players": {
+          ".read": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid)",
+          "p1": { ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid" },
+          "p2": { ".write": "auth != null && root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid" }
+        },
+        "rps": {
+          ".read": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid)",
+          ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+        },
+        "rpsChoices": {
+          "p1": {
+            ".read": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid",
+            ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+          },
+          "p2": {
+            ".read": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid)",
+            ".write": "auth != null && root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid"
+          }
+        },
+        "clock": {
+          ".read": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid)",
+          ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+        },
+        "chat": {
+          ".read": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid)",
+          "$msgId": {
+            ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/meta/expiresAt').val() > now && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid) && newData.child('senderUid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 160"
+          }
+        },
+        "hostState": {
+          ".read": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid",
+          ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+        },
+        "views": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+          }
+        },
+        "actions": {
+          ".read": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid",
+          "$actionId": {
+            ".write": "auth != null && !data.exists() && root.child('rooms/' + $code + '/meta/expiresAt').val() > now && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('rooms/' + $code + '/meta/guestUid').val() === auth.uid) && newData.child('senderUid').val() === auth.uid"
+          }
+        }
+      }
+    },
+    "tagRooms": {
+      "$roomId": {
+        "meta": {
+          ".read": "auth != null && (data.child('expiresAt').val() > now || !data.exists())",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid && newData.child('roomId').val() === $roomId && newData.child('expiresAt').isNumber()) || data.child('hostUid').val() === auth.uid)"
+        },
+        "seats": {
+          ".read": "auth != null && root.child('tagRooms/' + $roomId + '/meta/expiresAt').val() > now",
+          "$seat": {
+            ".write": "auth != null && root.child('tagRooms/' + $roomId + '/meta/expiresAt').val() > now && ($seat === '0' || $seat === '1' || $seat === '2' || $seat === '3') && (root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid || (data.child('uid').val() === auth.uid && (!newData.exists() || (newData.child('uid').val() === auth.uid && newData.child('seatType').val() === 'human'))) || (!data.exists() && $seat !== '0' && root.child('tagRooms/' + $roomId + '/meta/status').val() === 'waiting' && newData.child('uid').val() === auth.uid && newData.child('seatType').val() === 'human'))"
+          }
+        },
+        "clock": {
+          ".read": "auth != null && (root.child('tagRooms/' + $roomId + '/seats/0/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/1/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/2/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/3/uid').val() === auth.uid)",
+          ".write": "auth != null && root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid"
+        },
+        "chat": {
+          ".read": "auth != null && (root.child('tagRooms/' + $roomId + '/seats/0/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/1/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/2/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/3/uid').val() === auth.uid)",
+          "$msgId": {
+            ".write": "auth != null && !data.exists() && root.child('tagRooms/' + $roomId + '/meta/expiresAt').val() > now && newData.child('senderUid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 160 && (root.child('tagRooms/' + $roomId + '/seats/0/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/1/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/2/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/3/uid').val() === auth.uid)"
+          }
+        },
+        "hostState": {
+          ".read": "auth != null && root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid",
+          ".write": "auth != null && root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid"
+        },
+        "views": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid"
+          }
+        },
+        "actions": {
+          ".read": "auth != null && root.child('tagRooms/' + $roomId + '/meta/hostUid').val() === auth.uid",
+          "$actionId": {
+            ".write": "auth != null && !data.exists() && root.child('tagRooms/' + $roomId + '/meta/expiresAt').val() > now && newData.child('senderUid').val() === auth.uid && (root.child('tagRooms/' + $roomId + '/seats/0/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/1/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/2/uid').val() === auth.uid || root.child('tagRooms/' + $roomId + '/seats/3/uid').val() === auth.uid)"
+          }
+        }
+      }
+    }
+  }
+}

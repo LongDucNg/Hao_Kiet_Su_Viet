@@ -1,0 +1,280 @@
+/* Hiệu ứng điện ảnh dùng chung 1vs1 & 2vs2: Trống đồng, Banner đội xanh/đỏ, Rút bài bay từ Bộ về Tay, Triệu hồi phóng to vàng, PHÉP xanh lá / BẪY hồng tím */
+
+.brocade-mat {
+  background:
+    radial-gradient(ellipse at center, rgba(102, 22, 22, 0.9) 0%, rgba(52, 12, 14, 0.96) 66%, rgba(24, 6, 8, 0.99) 100%),
+    repeating-linear-gradient(0deg, rgba(207, 161, 68, 0.045) 0 1px, transparent 1px 36px),
+    repeating-linear-gradient(90deg, rgba(207, 161, 68, 0.045) 0 1px, transparent 1px 36px);
+}
+.mat-inner.duel-field {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 360'%3E%3Cg fill='none' stroke='%23cfa144' stroke-opacity='0.14'%3E%3Ccircle cx='180' cy='180' r='148' stroke-width='2.2' stroke-dasharray='8 6'/%3E%3Ccircle cx='180' cy='180' r='114' stroke-width='1.5'/%3E%3Ccircle cx='180' cy='180' r='74' stroke-width='1.8'/%3E%3Ccircle cx='180' cy='180' r='26' stroke-width='1.6'/%3E%3Cpath d='M180 34 L188 76 L172 76 Z M180 326 L188 284 L172 284 Z M34 180 L76 188 L76 172 Z M326 180 L284 188 L284 172 Z' fill='%23f5d887' fill-opacity='0.09'/%3E%3Cpath d='M92 98 Q128 74 156 96 Q130 108 92 98 Z M268 262 Q232 286 204 264 Q230 252 268 262 Z M268 98 Q232 74 204 96 Q230 108 268 98 Z M92 262 Q128 286 156 264 Q130 252 92 262 Z' stroke-width='1.4'/%3E%3C/g%3E%3C/svg%3E") center / min(56%, 320px) no-repeat,
+    linear-gradient(180deg, rgba(28, 7, 9, 0.42), rgba(44, 11, 13, 0.22) 50%, rgba(28, 7, 9, 0.42)),
+    var(--bg-drum);
+}
+.corner-motif {
+  width: 24px; height: 24px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 30V9Q2 2 9 2H30v3.5H10Q5.5 5.5 5.5 10V30z' fill='%23cfa144'/%3E%3Cpath d='M10 18 Q10 10 18 10 Q14 14 18 18 Q14 14 10 18 Z' fill='%23f5d887' opacity='0.85'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23fff2ba'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+.field-badge.attacked-badge {
+  position: absolute; top: 3px; right: 3px; z-index: 7; pointer-events: none;
+  padding: 0.06rem 0.3rem; border-radius: 4px; font-size: 0.54rem; font-weight: 900;
+  color: #fff6dc; background: rgba(124, 24, 18, 0.92); border: 1px solid #f5c962;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+}
+
+/* Nút tốc độ x1/x2/x4 và Bỏ qua hoạt ảnh */
+.rail-anim-controls { display: flex; flex-direction: column; gap: 0.3rem; align-items: center; width: 100%; }
+.rail-pill-btn {
+  appearance: none; cursor: pointer; width: 100%; min-width: 48px; padding: 0.24rem 0.32rem;
+  border-radius: 6px; font-family: var(--font-sans); font-size: 0.68rem; font-weight: 900;
+  color: #fae29f; background: rgba(34, 10, 12, 0.92); border: 1px solid rgba(207, 161, 68, 0.72);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.rail-pill-btn:hover { border-color: #fff0b4; background: rgba(78, 20, 18, 0.94); }
+.rail-pill-btn.active { background: linear-gradient(180deg, #b88424, #704b0e); color: #1d0805; border-color: #fff2b8; }
+.rail-pill-btn.skip-btn { background: linear-gradient(180deg, #a6241b, #64110c); color: #fff5dc; border-color: #f5d887; }
+.rail-pill-btn.skip-btn.hidden { display: none; }
+
+/* Banner đổi lượt / pha: đội mình XANH, đối thủ ĐỎ */
+.phase-ribbon-bar.ribbon-team-ally {
+  background: linear-gradient(90deg, transparent, rgba(14, 58, 122, 0.94) 16%, rgba(28, 96, 178, 0.96) 50%, rgba(14, 58, 122, 0.94) 84%, transparent);
+  border-top: 2px solid #74c4ff; border-bottom: 2px solid #74c4ff;
+  box-shadow: 0 0 26px rgba(56, 152, 255, 0.55);
+}
+.phase-ribbon-bar.ribbon-team-opp {
+  background: linear-gradient(90deg, transparent, rgba(118, 14, 18, 0.94) 16%, rgba(182, 26, 26, 0.96) 50%, rgba(118, 14, 18, 0.94) 84%, transparent);
+  border-top: 2px solid #ff7a6b; border-bottom: 2px solid #ff7a6b;
+  box-shadow: 0 0 26px rgba(235, 56, 48, 0.58);
+}
+
+/* 1. Rút bài: lá bài nhấc khỏi Bộ bài, lướt vòng cung mượt vào đúng vị trí trên tay rồi mới hiện lá trên tay */
+@keyframes drawGlideFly {
+  0% { opacity: 0.92; transform: translate3d(-50%, -50%, 0) scale(0.62) rotate(-8deg); }
+  28% { opacity: 1; transform: translate3d(calc(-50% + var(--dg-dx) * 0.42), calc(-50% + var(--dg-dy) * 0.34 - 22px), 0) scale(1.08) rotate(2deg); }
+  78% { opacity: 1; transform: translate3d(calc(-50% + var(--dg-dx) * 0.94), calc(-50% + var(--dg-dy) * 0.94), 0) scale(0.98) rotate(0deg); }
+  100% { opacity: 0; transform: translate3d(calc(-50% + var(--dg-dx)), calc(-50% + var(--dg-dy)), 0) scale(0.92); }
+}
+@keyframes drawLandPop {
+  0% { opacity: 0.35; transform: translate3d(0, -10px, 0) scale(1.06); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.anim-draw-pending { opacity: 0 !important; transform: translate3d(0, -8px, 0) scale(0.84) !important; pointer-events: none !important; }
+.anim-draw-land { will-change: transform, opacity; animation: drawLandPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes drawCinemaFlip { 0%, 26% { transform: rotateY(0deg); } 62%, 100% { transform: rotateY(180deg); } }
+.cinema-draw-glide {
+  position: absolute; z-index: 48; pointer-events: none; will-change: transform, opacity;
+  animation: drawGlideFly var(--dg-dur, 760ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.draw-cinema-card { display: flex; flex-direction: column; align-items: center; gap: 0.28rem; perspective: 900px; }
+.draw-cinema-inner { position: relative; width: 88px; height: 124px; transform-style: preserve-3d; }
+.cinema-draw-glide.reveal-self .draw-cinema-inner, .draw-cinema-card.to-self .draw-cinema-inner { animation: drawCinemaFlip 0.72s ease-in-out forwards; }
+.draw-cinema-face {
+  position: absolute; inset: 0; backface-visibility: hidden; border-radius: 7px; overflow: hidden;
+  border: 2px solid #f5d887; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78);
+}
+.draw-cinema-back { background: #2c0609; }
+.draw-cinema-back-svg { width: 100%; height: 100%; display: block; }
+.draw-cinema-reveal { transform: rotateY(180deg); }
+.draw-cinema-front {
+  width: 100%; height: 100%; padding: 4px; display: flex; flex-direction: column; gap: 3px;
+  background: linear-gradient(165deg, var(--frame-top, #c8a256), var(--frame-bot, #7c5823));
+}
+.draw-front-name {
+  font-family: var(--font-serif); font-size: 0.58rem; font-weight: 800; color: #220b05;
+  background: #f5e6c4; padding: 2px 3px; border-radius: 3px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.draw-front-art { flex: 1 1 0; min-height: 0; border-radius: 3px; overflow: hidden; display: block; }
+.draw-cinema-label {
+  padding: 0.14rem 0.54rem; border-radius: 999px; font-family: var(--font-serif); font-size: 0.68rem; font-weight: 800;
+  color: #fff6dc; background: rgba(20, 5, 7, 0.92); border: 1px solid #f5d887; white-space: nowrap;
+}
+
+/* 2. Triệu hồi: phóng to lá bài + hào quang vàng + đáp xuống ô (Úp bài chỉ hiện lưng) */
+@keyframes summonDropZoom {
+  0% { opacity: 0; transform: translate(-50%, -62%) scale(1.62); }
+  38% { opacity: 1; transform: translate(-50%, -56%) scale(1.32); }
+  82% { opacity: 1; transform: translate(-50%, -50%) scale(0.98); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.88); }
+}
+@keyframes dsSummonSpin {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.32) rotate(0deg); }
+  32% { opacity: 1; transform: translate(-50%, -50%) scale(1.16) rotate(65deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.52) rotate(160deg); }
+}
+.cinema-summon-drop {
+  position: absolute; z-index: 46; pointer-events: none; display: grid; place-items: center;
+  will-change: transform, opacity; animation: summonDropZoom var(--sm-dur, 720ms) cubic-bezier(0.2, 0.92, 0.3, 1) forwards;
+}
+.cinema-summon-aura {
+  position: absolute; width: 150px; height: 150px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 218, 108, 0.72), rgba(207, 161, 68, 0.18) 54%, transparent 74%);
+}
+.cinema-summon-drop.is-set .cinema-summon-aura { background: radial-gradient(circle, rgba(207, 161, 68, 0.42), transparent 70%); }
+.cinema-summon-drop .ds-ring-svg { position: absolute; width: 132px; height: 132px; animation: vfxSigilSpin 0.74s ease-out forwards; }
+.cinema-summon-card {
+  position: relative; z-index: 2; width: 84px; height: 118px; padding: 4px; border-radius: 6px;
+  border: 2px solid #ffe48a; box-shadow: 0 0 22px rgba(255, 210, 92, 0.8), 0 10px 24px rgba(0, 0, 0, 0.82);
+  background: linear-gradient(165deg, var(--frame-top, #c8a256), var(--frame-bot, #7c5823));
+  display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+}
+.cinema-summon-card.face-down { background: #2c0609; padding: 0; border-color: #cfa144; }
+.cinema-summon-tag {
+  position: absolute; bottom: -14px; z-index: 3; padding: 1px 6px; border-radius: 4px;
+  background: #1a0608; border: 1px solid #f5d887; color: #ffe99e; font-size: 0.62rem; font-weight: 900;
+}
+.cinema-ds-summon {
+  position: absolute; width: 118px; height: 118px; z-index: 44; pointer-events: none;
+  will-change: transform, opacity; animation: dsSummonSpin 0.74s cubic-bezier(0.18, 0.9, 0.32, 1) forwards;
+}
+.ds-ring-svg { width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(255, 220, 120, 0.75)); }
+
+/* 3. Kích hoạt lá bài phóng to giữa sân: PHÉP viền xanh lá, BẪY viền hồng tím, QUÁI cam */
+@keyframes cinemaActPop { 0% { opacity: 0; transform: scale(0.55); } 18% { opacity: 1; transform: scale(1.06); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.12); } }
+.cinema-activate-stage {
+  --act-color: #38d968; --act-glow: rgba(48, 218, 98, 0.62);
+  position: relative; display: grid; place-items: center;
+  will-change: transform, opacity; animation: cinemaActPop 1.15s cubic-bezier(0.2, 0.92, 0.3, 1) forwards;
+}
+.cinema-activate-stage.act-trap { --act-color: #e652bd; --act-glow: rgba(230, 82, 189, 0.62); }
+.cinema-activate-stage.act-monster { --act-color: #ff9c3b; --act-glow: rgba(242, 132, 34, 0.6); }
+.cinema-act-aura { position: absolute; width: 250px; height: 250px; border-radius: 50%; background: radial-gradient(circle, var(--act-glow), transparent 72%); }
+.cinema-act-ring { position: absolute; width: 196px; height: 196px; border-radius: 50%; border: 3px dashed var(--act-color); animation: vfxSigilSpin 1.15s ease-out forwards; }
+.cinema-act-card {
+  position: relative; z-index: 2; width: 132px; height: 184px; padding: 6px; border-radius: 8px;
+  border: 3px solid var(--act-color); box-shadow: 0 0 28px var(--act-glow), 0 14px 32px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(165deg, var(--frame-top, #c8a256), var(--frame-bot, #7c5823));
+  display: flex; flex-direction: column; gap: 4px;
+}
+.cinema-act-badge {
+  position: absolute; top: -13px; left: 50%; transform: translateX(-50%);
+  padding: 0.14rem 0.68rem; border-radius: 999px; font-family: var(--font-sans); font-size: 0.7rem; font-weight: 900;
+  letter-spacing: 0.14em; color: #160608; background: var(--act-color); border: 1.5px solid #fff8e2;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65); white-space: nowrap;
+}
+.cinema-act-name {
+  margin-top: 6px; padding: 3px 5px; border-radius: 3px; background: #f6e7c6; color: #220b05;
+  font-family: var(--font-serif); font-size: 0.7rem; font-weight: 800; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cinema-act-art { flex: 1 1 0; min-height: 0; border-radius: 4px; overflow: hidden; display: block; }
+
+/* 4. Tấn công: vệt sáng + kiếm Việt cổ lao tới mục tiêu */
+@keyframes vnSwordLunge {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--sw-ang)) scale(0.55); }
+  22% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--sw-ang)) scale(1.08); }
+  88% { opacity: 1; transform: translate(calc(-50% + var(--sw-dx)), calc(-50% + var(--sw-dy))) rotate(var(--sw-ang)) scale(1.04); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--sw-dx)), calc(-50% + var(--sw-dy))) rotate(var(--sw-ang)) scale(0.75); }
+}
+.cinema-sword-fx {
+  position: absolute; width: 124px; height: 40px; z-index: 46; pointer-events: none;
+  will-change: transform, opacity; animation: vnSwordLunge var(--sw-dur, 620ms) cubic-bezier(0.24, 0.82, 0.24, 1) forwards;
+}
+.cinema-sword-beam {
+  position: absolute; right: 92px; top: 50%; width: var(--sw-len, 120px); height: 8px; transform: translateY(-50%);
+  border-radius: 999px; background: linear-gradient(90deg, transparent, rgba(255, 224, 118, 0.86));
+}
+.cinema-sword-fx.from-opp .cinema-sword-beam { background: linear-gradient(90deg, transparent, rgba(255, 92, 68, 0.88)); }
+.vn-sword-svg { width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(255, 214, 108, 0.88)); }
+.cinema-sword-fx.from-opp .vn-sword-svg { filter: drop-shadow(0 0 10px rgba(255, 92, 68, 0.88)); }
+
+/* 5. Phá hủy / Trục xuất: vỡ mảnh bay về đúng Mộ chủ lá */
+@keyframes cinemaShardFly { 0% { opacity: 1; transform: rotate(var(--sh-ang)) translateX(0) scale(1); } 100% { opacity: 0; transform: rotate(var(--sh-ang)) translateX(var(--sh-d, 46px)) scale(0.25); } }
+@keyframes cinemaOrbToGrave { 0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.95); } 75% { opacity: 0.9; transform: translate(calc(-50% + var(--gy-dx)), calc(-50% + var(--gy-dy))) scale(0.65); } 100% { opacity: 0; transform: translate(calc(-50% + var(--gy-dx)), calc(-50% + var(--gy-dy))) scale(0.2); } }
+.cinema-shatter-gy { position: absolute; width: 0; height: 0; z-index: 45; pointer-events: none; }
+.cinema-shard {
+  position: absolute; left: -6px; top: -4px; width: 12px; height: 8px;
+  clip-path: polygon(0 50%, 40% 0, 100% 35%, 65% 100%);
+  background: linear-gradient(135deg, #fff2b2, #e05232); will-change: transform, opacity; animation: cinemaShardFly 0.56s ease-out forwards;
+}
+.cinema-shatter-gy.is-banish .cinema-shard { background: linear-gradient(135deg, #d8b4ff, #6b21a8); }
+.cinema-gy-orb {
+  position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle, #fff8d8 20%, #f5a638 60%, transparent 100%);
+  will-change: transform, opacity; animation: cinemaOrbToGrave 0.58s cubic-bezier(0.22, 0.86, 0.36, 1) forwards;
+}
+.cinema-shatter-gy.is-banish .cinema-gy-orb { background: radial-gradient(circle, #f3e8ff 20%, #a855f7 60%, transparent 100%); }
+
+/* 6. Xúc xắc 3D lăn dừng đúng số Engine RNG */
+@keyframes cinemaDieTumble { 0% { transform: rotate(0deg) scale(0.92); } 50% { transform: rotate(180deg) scale(1.06); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes cinemaDieLand { 0% { transform: scale(1.24); } 60% { transform: scale(0.94); } 100% { transform: scale(1); } }
+.cinema-dice-box {
+  display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.9rem 1.6rem; border-radius: 12px;
+  background: rgba(20, 5, 7, 0.94); border: 2px solid #f5d887; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.86);
+}
+.cinema-dice-kicker { font-family: var(--font-sans); font-size: 0.72rem; font-weight: 900; letter-spacing: 0.16em; text-transform: uppercase; color: #f5d887; }
+.cinema-dice-cube { width: 84px; height: 84px; will-change: transform; }
+.cinema-dice-cube.is-rolling { animation: cinemaDieTumble 0.34s linear infinite; }
+.cinema-dice-cube.is-landed { animation: cinemaDieLand 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.cinema-die-svg { width: 100%; height: 100%; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.72)); }
+.cinema-dice-result { font-family: var(--font-serif); font-size: 1.02rem; font-weight: 900; color: #fff4cc; }
+
+/* 7. Hiệu ứng Úp bài mượt 60fps (thuần GPU transform + opacity, không chèn SVG nặng) */
+@keyframes setRippleOut {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(0.84); }
+  30% { opacity: 0.92; transform: translate3d(-50%, -50%, 0) scale(1.02); }
+  100% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(1.22); }
+}
+@keyframes setSheenSweep {
+  0% { opacity: 0; transform: translate3d(-55%, -50%, 0) skewX(-18deg); }
+  40% { opacity: 0.72; }
+  100% { opacity: 0; transform: translate3d(55%, -50%, 0) skewX(-18deg); }
+}
+.cinema-set-ripple {
+  position: absolute; width: 68px; height: 96px; z-index: 44; pointer-events: none; contain: layout style paint;
+  transform: translate3d(-50%, -50%, 0); will-change: transform, opacity;
+  animation: setRippleOut var(--set-dur, 520ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cinema-set-ripple.is-monster { width: 92px; height: 64px; }
+.set-ripple-frame {
+  position: absolute; inset: 0; border-radius: 6px; border: 2px solid #f5d887;
+  background: rgba(245, 216, 135, 0.1);
+}
+.cinema-set-ripple.is-opp .set-ripple-frame { border-color: #ff8e7a; background: rgba(240, 86, 68, 0.12); }
+.set-ripple-sheen {
+  position: absolute; left: 50%; top: 50%; width: 42%; height: 110%;
+  background: linear-gradient(90deg, transparent, rgba(255, 246, 206, 0.65), transparent);
+  will-change: transform, opacity; animation: setSheenSweep var(--set-dur, 520ms) ease-out forwards;
+}
+
+/* 8. Hiệu ứng Chuyển Bộ Bài / Tay Bài giữa các kỳ thủ trong 2vs2 (chậm rãi, mượt, không giật đột ngột) */
+@keyframes deckSwitchSlide {
+  0% { opacity: 0; transform: translate3d(-50%, 24px, 0) scale(0.9); }
+  18%, 76% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -18px, 0) scale(0.94); }
+}
+@keyframes deckFanShuffleA { 0%, 100% { transform: translate3d(0, 0, 0) rotate(-14deg); } 50% { transform: translate3d(-8px, -4px, 0) rotate(-24deg); } }
+@keyframes deckFanShuffleC { 0%, 100% { transform: translate3d(0, 0, 0) rotate(14deg); } 50% { transform: translate3d(8px, -4px, 0) rotate(24deg); } }
+@keyframes handSwitchReveal {
+  0% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.97); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.cinema-deck-switch {
+  position: absolute; left: 50%; bottom: 14%; z-index: 48; pointer-events: none; contain: layout style;
+  display: inline-flex; align-items: center; gap: 0.65rem; padding: 0.44rem 1.05rem; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16, 48, 92, 0.94), rgba(24, 72, 134, 0.96), rgba(16, 48, 92, 0.94));
+  border: 1.5px solid #88d0ff; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+  will-change: transform, opacity; animation: deckSwitchSlide var(--swd-dur, 740ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cinema-deck-switch.is-opp {
+  background: linear-gradient(90deg, rgba(102, 14, 18, 0.94), rgba(154, 24, 24, 0.96), rgba(102, 14, 18, 0.94));
+  border-color: #ff9a88;
+}
+.deck-sw-cards { position: relative; width: 32px; height: 26px; display: block; flex: 0 0 32px; }
+.dsw-c {
+  position: absolute; left: 9px; top: 3px; width: 14px; height: 20px; border-radius: 2px;
+  background: linear-gradient(155deg, #6e1612, #2b0608); border: 1px solid #f5d887;
+}
+.dsw-c.a { animation: deckFanShuffleA 0.72s ease-in-out; }
+.dsw-c.c { animation: deckFanShuffleC 0.72s ease-in-out; }
+.deck-sw-label { font-family: var(--font-serif); font-size: 0.84rem; font-weight: 800; color: #fff6dc; white-space: nowrap; }
+.tag-hand-switch-in { will-change: transform, opacity; animation: handSwitchReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-deck-switch { will-change: transform; animation: phasePulse 0.68s ease-out; }
+
+/* Bảng soi bài bật lên trên điện thoại dọc (1vs1 & 2vs2) */
+.mobile-inspect-sheet { position: fixed; inset: 0; z-index: 64; display: grid; place-items: center; padding: 1rem; background: rgba(10, 2, 4, 0.74); }
+.mobile-inspect-sheet.hidden { display: none; }
+.mobile-inspect-card { position: relative; width: min(330px, 92vw); max-height: 86dvh; overflow-y: auto; padding: 0.6rem; border-radius: 10px; background: rgba(24, 6, 8, 0.97); border: 1.5px solid var(--gold); }
+.mobile-inspect-close { position: sticky; top: 0; float: right; z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--gold); background: #5a1210; color: #fff6dc; font-size: 1.1rem; font-weight: 900; cursor: pointer; }

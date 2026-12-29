@@ -1,0 +1,148 @@
+/* Hiệu ứng xuất hiện 4 lá Thần Minh & màn hình "Thử hiệu ứng Thần" — GPU transform/opacity */
+
+.divine-fx-overlay {
+  position: fixed; inset: 0; z-index: 9500; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(16, 8, 6, 0.88), rgba(4, 2, 2, 0.97));
+  overflow: hidden; cursor: pointer; user-select: none; animation: dfxFadeIn calc(220ms * var(--dfx-scale, 1)) ease-out both;
+}
+.dfx-stage { position: relative; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; }
+.dfx-layer, .dfx-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.dfx-caption {
+  position: relative; z-index: 8; text-align: center; padding: 14px 26px; margin-top: 42vh;
+  background: linear-gradient(90deg, transparent, rgba(16, 6, 5, 0.84) 20%, rgba(16, 6, 5, 0.84) 80%, transparent);
+  border-top: 1px solid rgba(245, 216, 135, 0.55); border-bottom: 1px solid rgba(245, 216, 135, 0.55);
+  animation: dfxCaptionIn calc(550ms * var(--dfx-scale, 1)) calc(260ms * var(--dfx-scale, 1)) ease-out both;
+}
+.dfx-kicker { font-size: 0.78rem; letter-spacing: 0.24em; color: #fde68a; font-weight: 700; text-transform: uppercase; }
+.dfx-title {
+  margin-top: 4px; font-family: var(--font-serif); font-size: clamp(1.45rem, 4.4vw, 2.75rem); font-weight: 900;
+  color: #fffbeb; text-shadow: 0 2px 18px rgba(245, 198, 90, 0.75), 0 0 3px #1c0805;
+}
+.dfx-skip-hint { margin-top: 8px; font-size: 0.75rem; color: rgba(255, 244, 214, 0.72); letter-spacing: 0.08em; }
+
+/* 1. Tản Viên Sơn Thánh — xanh ngọc, nâu đá, rung màn hình, sóng lũ & núi trồi */
+.dfx-tan_vien_son_thanh .dfx-stage { animation: dfxQuake calc(700ms * var(--dfx-scale, 1)) ease-in-out 2; }
+.dfx-tv-sky { background: radial-gradient(circle at 50% 35%, rgba(16, 185, 129, 0.34), rgba(14, 28, 26, 0.92) 70%); }
+.dfx-tv-flood { animation: dfxFloodPush calc(2400ms * var(--dfx-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) both; }
+.dfx-tv-mountain { animation: dfxMtnRise calc(1900ms * var(--dfx-scale, 1)) calc(320ms * var(--dfx-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) both; }
+.dfx-tv-spirit { animation: dfxSpiritReveal calc(1200ms * var(--dfx-scale, 1)) calc(1050ms * var(--dfx-scale, 1)) ease-out both; }
+.dfx-tv-halo { animation: dfxPulseGlow calc(1200ms * var(--dfx-scale, 1)) ease-in-out infinite alternate; }
+
+/* 2. Phù Đổng Thiên Vương — đỏ lửa, sắt đen, ngựa sắt lao ngang, tre quét & bay lên trời */
+.dfx-pd-ember-bg { background: radial-gradient(circle at 50% 60%, rgba(220, 38, 38, 0.44), rgba(20, 12, 10, 0.95) 72%); }
+.dfx-pd-horse {
+  width: min(72vw, 520px); height: auto; inset: auto; top: 32%; left: 0;
+  animation: dfxHorseCharge calc(1350ms * var(--dfx-scale, 1)) cubic-bezier(0.22, 0.85, 0.36, 1) both;
+}
+.dfx-pd-bamboo { animation: dfxBambooSweep calc(1150ms * var(--dfx-scale, 1)) calc(520ms * var(--dfx-scale, 1)) ease-out both; }
+.dfx-pd-ascend {
+  position: absolute; inset: 0; display: flex; justify-content: center; align-items: stretch; pointer-events: none; overflow: hidden;
+  animation: dfxSaintAscend calc(1250ms * var(--dfx-scale, 1)) calc(1180ms * var(--dfx-scale, 1)) cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  transform-origin: center bottom;
+}
+.dfx-pd-pillar {
+  width: min(32vw, 195px); height: 100%;
+  background: linear-gradient(90deg, transparent 0%, rgba(239, 68, 68, 0.22) 12%, rgba(239, 68, 68, 0.82) 28%, #f97316 40%, #fef08a 50%, #f97316 60%, rgba(239, 68, 68, 0.82) 72%, rgba(239, 68, 68, 0.22) 88%, transparent 100%);
+  filter: drop-shadow(0 0 36px rgba(249, 115, 22, 0.9));
+}
+
+/* 3. Chử Đồng Tử Đạo Hạnh — vàng kim, nón lá + gậy hạ xuống, mặt trời lan & thành quách mọc */
+.dfx-cd-gold-bg { background: radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.44), rgba(38, 18, 4, 0.95) 72%); }
+.dfx-cd-sunburst {
+  position: absolute; width: 120vmax; height: 120vmax; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(254, 240, 138, 0.28) 0deg 10deg, transparent 10deg 22deg);
+  animation: dfxSunExpand calc(2300ms * var(--dfx-scale, 1)) ease-out both;
+}
+.dfx-cd-relics {
+  width: min(56vw, 320px); height: auto; inset: auto; top: 14%;
+  animation: dfxRelicDrop calc(1400ms * var(--dfx-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dfx-cd-citadel { animation: dfxCitadelRise calc(1500ms * var(--dfx-scale, 1)) calc(780ms * var(--dfx-scale, 1)) cubic-bezier(0.18, 1, 0.3, 1) both; }
+
+/* 4. Liễu Hạnh Thánh Mẫu — trắng, hồng sen, vàng, 3 biểu tượng hội tụ, sen nở, lụa bay & giáng thế */
+.dfx-lh-bg { background: radial-gradient(circle at 50% 48%, rgba(255, 241, 248, 0.56), rgba(244, 114, 182, 0.28) 44%, rgba(36, 12, 22, 0.95) 82%); }
+.dfx-lh-orb {
+  position: absolute; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; font-size: 1.9rem;
+  border: 2px solid #fde68a; background: radial-gradient(circle, #fffbeb, rgba(245, 158, 11, 0.55));
+  box-shadow: 0 0 28px rgba(254, 240, 138, 0.85); pointer-events: none;
+}
+.dfx-lh-orb.orb-1 { animation: dfxOrb1 calc(1500ms * var(--dfx-scale, 1)) ease-in both; }
+.dfx-lh-orb.orb-2 { animation: dfxOrb2 calc(1500ms * var(--dfx-scale, 1)) ease-in both; }
+.dfx-lh-orb.orb-3 { animation: dfxOrb3 calc(1500ms * var(--dfx-scale, 1)) ease-in both; }
+.dfx-lh-lotus {
+  width: min(94vmin, 620px); height: min(94vmin, 620px); inset: auto;
+  animation: dfxLotusBloom calc(2100ms * var(--dfx-scale, 1)) calc(1150ms * var(--dfx-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.dfx-lh-silk {
+  position: absolute; width: 130vw; height: 52px; border-radius: 999px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), rgba(244, 114, 182, 0.72), rgba(253, 224, 71, 0.78), transparent);
+}
+.dfx-lh-silk.silk-1 { top: 34%; animation: dfxSilkA calc(2100ms * var(--dfx-scale, 1)) calc(1550ms * var(--dfx-scale, 1)) ease-in-out both; }
+.dfx-lh-silk.silk-2 { top: 56%; animation: dfxSilkB calc(2100ms * var(--dfx-scale, 1)) calc(1700ms * var(--dfx-scale, 1)) ease-in-out both; }
+.dfx-lh-mother {
+  width: min(56vw, 310px); height: auto; inset: auto; top: 12%;
+  animation: dfxMotherDescend calc(1700ms * var(--dfx-scale, 1)) calc(2100ms * var(--dfx-scale, 1)) cubic-bezier(0.18, 1, 0.3, 1) both;
+}
+
+/* Reduced motion & Preview Victory Screen */
+.divine-fx-overlay.dfx-reduced .dfx-caption { margin-top: 0; animation: dfxFadeIn 220ms ease-out both; }
+.dfx-reduced-glow { position: absolute; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(circle, rgba(253, 224, 71, 0.42), transparent 70%); }
+.dfx-victory-screen {
+  text-align: center; padding: 28px 34px; border: 2px solid #f5d887; border-radius: 14px;
+  background: radial-gradient(circle at 50% 35%, rgba(124, 24, 34, 0.94), rgba(28, 6, 10, 0.98));
+  box-shadow: 0 0 60px rgba(253, 224, 71, 0.45); animation: dfxFadeIn 320ms ease-out both;
+}
+.dfx-victory-crest { color: #fde68a; font-size: 0.82rem; letter-spacing: 0.22em; font-weight: 800; }
+.dfx-victory-title { margin: 10px 0 8px; font-family: var(--font-serif); font-size: clamp(1.6rem, 4.5vw, 2.7rem); color: #fffbeb; text-shadow: 0 0 22px rgba(253, 224, 71, 0.8); }
+.dfx-victory-sub { margin: 0 0 12px; color: #fce7f3; font-size: 0.95rem; }
+
+/* Màn hình "Thử hiệu ứng Thần" (Divine Effects Preview) — đồng nhất .hub-subpanel */
+.dfx-prev-shell { width: min(1060px, 96vw); }
+.dfx-prev-hint { text-align: center; margin: -4px 0 0; }
+.dfx-prev-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.dfx-prev-controls .btn, .dfx-prev-controls .cl-tab { min-height: 36px; padding: 0.4rem 0.78rem; }
+.dfx-prev-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.92rem; }
+.dfx-prev-card { display: flex; flex-direction: column; gap: 0.54rem; padding: 0.84rem; border-radius: 10px; transition: transform 160ms ease, box-shadow 160ms ease; }
+.dfx-prev-card.is-playing { box-shadow: 0 0 0 2px #fde047, 0 0 24px rgba(250, 204, 21, 0.45); transform: translateY(-2px); }
+.dfx-prev-art-btn { position: relative; border: 1px solid rgba(245, 216, 135, 0.45); border-radius: 8px; overflow: hidden; padding: 0; background: #1a0906; cursor: pointer; aspect-ratio: 4 / 3; }
+.dfx-prev-art, .dfx-prev-art svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+.dfx-prev-dur { position: absolute; right: 6px; bottom: 6px; padding: 2px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(12, 5, 4, 0.82); color: #fde68a; border: 1px solid rgba(245, 216, 135, 0.45); }
+.dfx-prev-info { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.dfx-prev-info h3 { margin: 0; font-size: 0.98rem; color: #fff5d6; font-family: var(--font-serif); }
+.dfx-lh-toggle { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #fce7f3; cursor: pointer; }
+.dfx-play-btn { margin-top: auto; width: 100%; }
+.dfx-inspect-backdrop { position: fixed; inset: 0; z-index: 9400; background: rgba(8, 3, 2, 0.84); display: grid; place-items: center; padding: 16px; }
+.dfx-inspect-box { width: min(348px, 92vw); max-height: 92dvh; overflow-y: auto; padding: 14px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+#dfx-inspect-slot { width: 100%; flex: 0 0 auto; }
+.dfx-inspect-close { width: 100%; flex: 0 0 auto; }
+
+@keyframes dfxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dfxCaptionIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes dfxQuake {
+  0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-6px, 4px); }
+  40% { transform: translate(6px, -4px); } 60% { transform: translate(-4px, -3px); } 80% { transform: translate(4px, 3px); }
+}
+@keyframes dfxFloodPush {
+  0% { transform: translateY(95%); opacity: 0; } 34% { transform: translateY(12%); opacity: 0.95; }
+  68% { transform: translateY(58%); opacity: 0.78; } 100% { transform: translateY(88%); opacity: 0.25; }
+}
+@keyframes dfxMtnRise { 0% { transform: translateY(85%) scale(0.92); opacity: 0; } 55% { opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes dfxSpiritReveal { 0% { opacity: 0; transform: translateY(24px) scale(0.85); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes dfxPulseGlow { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes dfxHorseCharge { 0% { transform: translateX(-85vw) scale(0.88); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(115vw) scale(1.06); opacity: 0; } }
+@keyframes dfxBambooSweep { 0% { transform: translateX(-30%) skewX(-12deg); opacity: 0; } 35% { opacity: 0.9; } 100% { transform: translateX(12%) skewX(-4deg); opacity: 0.28; } }
+@keyframes dfxSaintAscend { 0% { transform: scaleY(0.06) scaleX(0.45); opacity: 0; } 40% { opacity: 1; } 100% { transform: scaleY(1) scaleX(1.22); opacity: 0.96; } }
+@keyframes dfxSunExpand { 0% { transform: scale(0.15) rotate(0deg); opacity: 0; } 45% { opacity: 0.88; } 100% { transform: scale(1.15) rotate(55deg); opacity: 0.65; } }
+@keyframes dfxRelicDrop { 0% { transform: translateY(-42vh) scale(0.82); opacity: 0; } 65% { opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes dfxCitadelRise { 0% { transform: translateY(72%); opacity: 0; } 100% { transform: translateY(0); opacity: 0.96; } }
+@keyframes dfxOrb1 { 0% { transform: translate(-36vw, -28vh) scale(0.8); opacity: 0; } 25% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translate(0, 0) scale(0.35); opacity: 0; } }
+@keyframes dfxOrb2 { 0% { transform: translate(36vw, -28vh) scale(0.8); opacity: 0; } 25% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translate(0, 0) scale(0.35); opacity: 0; } }
+@keyframes dfxOrb3 { 0% { transform: translate(0, 32vh) scale(0.8); opacity: 0; } 25% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translate(0, 0) scale(0.35); opacity: 0; } }
+@keyframes dfxLotusBloom { 0% { transform: scale(0.08) rotate(-35deg); opacity: 0; } 55% { opacity: 0.96; } 100% { transform: scale(1.18) rotate(12deg); opacity: 0.88; } }
+@keyframes dfxSilkA { 0% { transform: translateX(-105%) rotate(-9deg); opacity: 0; } 45% { opacity: 0.85; } 100% { transform: translateX(45%) rotate(-4deg); opacity: 0; } }
+@keyframes dfxSilkB { 0% { transform: translateX(105%) rotate(8deg); opacity: 0; } 45% { opacity: 0.85; } 100% { transform: translateX(-45%) rotate(4deg); opacity: 0; } }
+@keyframes dfxMotherDescend { 0% { transform: translateY(-28vh) scale(0.86); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+
+@media (max-width: 860px) { .dfx-prev-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .dfx-prev-grid { grid-template-columns: 1fr; } .dfx-prev-controls .btn, .dfx-prev-controls .cl-tab { font-size: 0.78rem; padding: 6px 10px; } }

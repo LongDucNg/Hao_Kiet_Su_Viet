@@ -1,0 +1,111 @@
+/* Giao diện Đăng nhập / Đăng ký / Google / Hồ sơ Tài khoản — Hoàng Triều Tối Giản Hiện Đại */
+
+.auth-modal-box {
+  width: min(440px, 95vw); gap: 0.72rem; border-radius: 12px; position: relative;
+  border: 1px solid rgba(232, 194, 114, 0.56);
+  background: linear-gradient(165deg, rgba(30, 10, 12, 0.97) 0%, rgba(16, 5, 7, 0.98) 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 236, 182, 0.22);
+}
+.auth-modal-box::before {
+  content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #f5d887, transparent); pointer-events: none;
+}
+
+.auth-tabs {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.36rem;
+  padding: 0.24rem; border-radius: 8px; background: rgba(12, 3, 5, 0.72); border: 1px solid rgba(207, 161, 68, 0.28);
+}
+.auth-tab {
+  appearance: none; border: 0; border-radius: 6px; padding: 0.48rem 0.6rem; cursor: pointer;
+  font-family: var(--font-serif); font-size: 0.88rem; font-weight: 800; color: #ccb694; background: transparent;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.auth-tab.active {
+  color: #1f0e05; background: linear-gradient(180deg, #fae29f 0%, #cfa144 100%);
+  box-shadow: 0 2px 10px rgba(207, 161, 68, 0.32);
+}
+
+.auth-google-btn {
+  appearance: none; width: 100%; min-height: 44px; padding: 0.52rem 0.9rem; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 0.62rem;
+  font-family: var(--font-sans); font-size: 0.9rem; font-weight: 700; color: #1f1f1f;
+  background: #ffffff; border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); transition: transform 0.16s ease, filter 0.16s ease;
+}
+.auth-google-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(0.96); }
+.auth-google-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.auth-google-svg { width: 19px; height: 19px; flex: 0 0 19px; }
+
+.auth-divider { display: flex; align-items: center; gap: 0.6rem; color: #b8a080; font-size: 0.74rem; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: rgba(207, 161, 68, 0.28); }
+
+.auth-form { display: flex; flex-direction: column; gap: 0.56rem; }
+.auth-field { display: flex; flex-direction: column; gap: 0.22rem; font-size: 0.78rem; font-weight: 700; color: #e8d5b3; }
+.auth-submit-btn { width: 100%; min-height: 42px; margin-top: 0.2rem; font-size: 0.94rem; }
+
+.auth-links-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.auth-link-btn {
+  appearance: none; border: 0; background: transparent; padding: 0.15rem 0; cursor: pointer;
+  font-size: 0.78rem; font-weight: 700; color: #fae29f; text-decoration: underline; text-underline-offset: 3px;
+}
+.auth-link-btn.muted { color: #b9a487; }
+.auth-link-btn:hover { color: #fff6d6; }
+
+.auth-guest-note {
+  padding: 0.48rem 0.64rem; border-radius: 7px; font-size: 0.78rem; line-height: 1.4; color: #f6e7c4;
+  background: rgba(207, 161, 68, 0.12); border: 1px solid rgba(207, 161, 68, 0.36);
+}
+
+/* Hồ sơ sau khi đăng nhập */
+.auth-profile-card {
+  display: flex; align-items: center; gap: 0.78rem; padding: 0.68rem 0.78rem; border-radius: 10px;
+  background: rgba(255, 245, 224, 0.05); border: 1px solid rgba(232, 194, 114, 0.32);
+}
+.auth-avatar-img, .auth-avatar-monogram {
+  width: 54px; height: 54px; flex: 0 0 54px; border-radius: 50%; border: 2px solid #f5d887; object-fit: cover;
+}
+.auth-avatar-monogram {
+  display: grid; place-items: center; font-family: var(--font-serif); font-size: 1.35rem; font-weight: 900;
+  color: #fae29f; background: radial-gradient(circle at 35% 30%, #9c2019, #4c0b0b);
+}
+.auth-profile-meta { display: flex; flex-direction: column; gap: 0.14rem; min-width: 0; }
+.auth-profile-meta strong { font-family: var(--font-serif); font-size: 1.04rem; color: #fff4d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-profile-meta span { font-size: 0.76rem; color: #cbb694; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-pill-row { display: flex; flex-wrap: wrap; gap: 0.32rem; margin-top: 0.18rem; }
+.auth-pill {
+  padding: 0.1rem 0.48rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800; color: #f5d887;
+  background: rgba(207, 161, 68, 0.14); border: 1px solid rgba(207, 161, 68, 0.42);
+}
+.auth-pill.cloud { color: #8ef2cb; background: rgba(42, 110, 91, 0.28); border-color: rgba(126, 224, 186, 0.48); }
+
+.auth-stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+.auth-stat-cell {
+  padding: 0.52rem 0.66rem; border-radius: 8px; text-align: center;
+  background: rgba(12, 3, 5, 0.68); border: 1px solid rgba(207, 161, 68, 0.28);
+  display: flex; flex-direction: column; gap: 0.14rem;
+}
+.auth-stat-cell small { font-size: 0.7rem; color: #bfa886; text-transform: uppercase; letter-spacing: 0.04em; }
+.auth-stat-cell strong { font-family: var(--font-serif); font-size: 1rem; color: #fae29f; }
+
+.auth-name-form { display: flex; flex-direction: column; gap: 0.28rem; }
+.auth-label { font-size: 0.76rem; font-weight: 700; color: #e2cfa8; }
+.auth-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.45rem; }
+.auth-foot-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.55rem; margin-top: 0.15rem; }
+
+/* Nút tài khoản trên thanh góc trên Hub & thanh tài khoản trong Online Lobby */
+.hub-acc-avatar { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #f5d887; object-fit: cover; display: block; }
+.hub-acc-svg { width: 28px; height: 28px; color: #fff; display: block; }
+.hub-acc-dot {
+  position: absolute; top: 2px; right: 8px; width: 8px; height: 8px; border-radius: 50%;
+  background: #5ef2b6; border: 1.5px solid #160405;
+}
+.online-auth-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.42rem 0.64rem; border-radius: 8px; font-size: 0.78rem;
+  background: rgba(255, 245, 224, 0.05); border: 1px solid rgba(232, 194, 114, 0.34);
+}
+.online-auth-bar strong { color: #fae29f; }
+@media (max-width: 640px) {
+  .hub-acc-avatar, .hub-acc-svg { width: 24px; height: 24px; }
+  .hub-acc-dot { top: 1px; right: 2px; }
+}

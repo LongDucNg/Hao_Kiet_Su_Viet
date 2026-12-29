@@ -1,0 +1,122 @@
+/* Đợt F: 2 hoạt ảnh ~5 giây cho Ngũ Linh Thần Tổ (Xuất Hiện 5 ấn hội tụ & Chiến Thắng 5 linh thú xoáy sáng) */
+
+@keyframes exfxDrumSpin {
+  0% { opacity: 0.25; transform: rotate(0deg) scale(0.86); }
+  22% { opacity: 0.92; transform: rotate(45deg) scale(1); }
+  100% { opacity: 0.65; transform: rotate(180deg) scale(1.04); }
+}
+@keyframes exfxSealIgnite {
+  0% { opacity: 0; transform: scale(0.35); }
+  25% { opacity: 1; transform: scale(1.16); }
+  72% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.9; transform: translate(var(--conv-x, 0), var(--conv-y, 0)) scale(0.5); }
+}
+@keyframes exfxTotemRise {
+  0%, 48% { opacity: 0; transform: scale(0.3) rotate(-24deg); }
+  72% { opacity: 1; transform: scale(1.08) rotate(0deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes exfxVortexSpin {
+  0% { transform: rotate(0deg) scale(1.15); opacity: 0.2; }
+  45% { transform: rotate(420deg) scale(0.92); opacity: 1; }
+  85% { transform: rotate(720deg) scale(0.5); opacity: 0.95; }
+  100% { transform: rotate(840deg) scale(1.4); opacity: 0; }
+}
+@keyframes exfxBeamFlash {
+  0%, 42% { opacity: 0; transform: scale(0.2); }
+  58% { opacity: 0.96; transform: scale(1.45); }
+  82% { opacity: 0.42; transform: scale(1.8); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+@keyframes exfxBannerSlam {
+  0%, 48% { opacity: 0; transform: translateY(24px) scale(0.75); }
+  66% { opacity: 1; transform: translateY(0) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.exfx-overlay-root {
+  position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
+  background: rgba(10, 2, 4, 0.92); overflow: hidden; user-select: none; cursor: pointer;
+}
+.exfx-stage {
+  position: relative; width: 100vw; height: 100dvh; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1.1rem; padding: 1.2rem; overflow: hidden;
+}
+.exfx-backdrop {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at center, rgba(226, 166, 52, 0.34) 0%, rgba(126, 20, 18, 0.32) 48%, rgba(8, 2, 4, 0.96) 84%);
+}
+.exfx-skip-hint {
+  margin-top: 0.32rem; font-size: 0.74rem; letter-spacing: 0.08em;
+  color: rgba(255, 244, 214, 0.56); pointer-events: none;
+}
+
+/* Hoạt ảnh 1: 5 Ấn Hội Tụ & Ngũ Linh Thần Tổ hiện ra */
+.exfx-circle-arena { position: relative; width: min(360px, 82vw); height: min(360px, 82vw); display: grid; place-items: center; }
+.exfx-outer-drum {
+  position: absolute; inset: 6%; border-radius: 50%; border: 3px dashed rgba(245, 216, 135, 0.65);
+  box-shadow: 0 0 36px rgba(245, 204, 96, 0.4); animation: exfxDrumSpin 5s linear forwards;
+}
+.exfx-seal {
+  position: absolute; width: 72px; height: 72px; border-radius: 50%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(circle, #7f1c12, #2b0706); border: 2px solid #ffe89c;
+  box-shadow: 0 0 22px rgba(255, 224, 128, 0.72); opacity: 0;
+  animation: exfxSealIgnite 3.6s ease-in-out var(--seal-delay, 0s) forwards;
+}
+.exfx-seal.s-top { top: 0; left: calc(50% - 36px); --conv-y: 120px; }
+.exfx-seal.s-tr { top: 28%; right: 0; --conv-x: -110px; --conv-y: 40px; }
+.exfx-seal.s-tl { top: 28%; left: 0; --conv-x: 110px; --conv-y: 40px; }
+.exfx-seal.s-br { bottom: 6%; right: 12%; --conv-x: -75px; --conv-y: -85px; }
+.exfx-seal.s-bl { bottom: 6%; left: 12%; --conv-x: 75px; --conv-y: -85px; }
+.exfx-seal-glyph { font-family: var(--font-serif); font-size: 1.35rem; color: #fff4c2; line-height: 1; }
+.exfx-seal-name { font-size: 0.56rem; font-weight: 800; color: #f5d887; }
+.exfx-core-manifest {
+  position: relative; z-index: 3; width: 186px; height: 186px; display: grid; place-items: center;
+  animation: exfxTotemRise 4.8s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+.exfx-core-halo {
+  position: absolute; inset: -24px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 138, 0.72), rgba(218, 66, 28, 0.32) 55%, transparent 74%);
+}
+.exfx-totem-svg { position: relative; z-index: 2; width: 100%; height: 100%; filter: drop-shadow(0 0 22px rgba(255, 222, 120, 0.9)); }
+
+/* Hoạt ảnh 2: 5 Linh Thú xoáy quanh -> sáng toàn sân -> Ngũ Linh Thần Tổ – Thái Cổ Chí Tôn + CHIẾN THẮNG */
+.exfx-vortex {
+  position: absolute; width: min(420px, 88vw); height: min(420px, 88vw); display: grid; place-items: center;
+  animation: exfxVortexSpin 3.6s cubic-bezier(0.26, 0.72, 0.32, 1) forwards;
+}
+.exfx-orbit-beast {
+  position: absolute; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-serif); font-size: 1.5rem; font-weight: 900; color: #fff8dc;
+  background: radial-gradient(circle, #c8321e, #4a0b09); border: 2px solid #ffe89c;
+  box-shadow: 0 0 24px rgba(255, 214, 108, 0.85);
+  transform: rotate(var(--b-ang)) translateX(158px) rotate(calc(var(--b-ang) * -1));
+}
+.exfx-vortex-core {
+  width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle, #ffffff, #ffe488 45%, #d6421c 80%, transparent);
+}
+.exfx-beam-flash {
+  position: absolute; width: 120vmax; height: 120vmax; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 252, 224, 0.95) 0%, rgba(245, 192, 68, 0.72) 32%, rgba(196, 34, 24, 0.4) 62%, transparent 78%);
+  animation: exfxBeamFlash 4.8s ease-out forwards;
+}
+.exfx-title-plate, .exfx-victory-banner {
+  position: relative; z-index: 5; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.38rem;
+  padding: 0.85rem 1.8rem; border-radius: 10px;
+  background: linear-gradient(90deg, transparent, rgba(24, 5, 7, 0.92) 16%, rgba(42, 8, 10, 0.95) 50%, rgba(24, 5, 7, 0.92) 84%, transparent);
+  border-top: 2px solid #ffe89c; border-bottom: 2px solid #ffe89c;
+}
+.exfx-victory-banner { animation: exfxBannerSlam 4.8s cubic-bezier(0.2, 0.95, 0.3, 1) forwards; }
+.exfx-kicker { font-size: 0.78rem; font-weight: 900; letter-spacing: 0.2em; color: #f5d887; }
+.exfx-main-title {
+  margin: 0; font-family: var(--font-serif); font-size: clamp(1.5rem, 3.6vw, 2.55rem); font-weight: 900;
+  color: #fff6d4; text-shadow: 0 3px 16px rgba(255, 198, 66, 0.72);
+}
+.exfx-win-stamp {
+  margin-top: 0.25rem; padding: 0.28rem 1.45rem; border-radius: 999px;
+  font-family: var(--font-serif); font-size: clamp(1.2rem, 2.6vw, 1.85rem); font-weight: 900; letter-spacing: 0.16em;
+  color: #210605; background: linear-gradient(180deg, #fff2b2, #cfa144); border: 2px solid #fffbe2;
+  box-shadow: 0 0 28px rgba(255, 224, 128, 0.86);
+}
