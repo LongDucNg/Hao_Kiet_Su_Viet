@@ -7,13 +7,14 @@ import {
   clearFieldVfx, createDestroyStandIn, pulseClass, spawnCenterLpBurst, spawnSlotVfx, triggerDestroyGhost
 } from './vfx.js';
 import {
-  buildActivateCinemaHtml, buildDrawCinemaHtml, clearCinemaVfx, playDiceRollOverlay,
+  buildActivateCinemaHtml, buildDrawCinemaHtml, clearCinemaVfx,
   spawnAncientSwordVfx, spawnDeckSwitchVfx, spawnDongSonSummonRing, spawnDrawGlideVfx,
   spawnSetCardGlideVfx, spawnShatterToGraveVfx, spawnSummonZoomVfx
 } from './cinema_vfx.js';
+import { DICE_HOLD_MS, DICE_ROLL_MS, rollDice, stopActiveDiceUi } from './dice_roller.js';
 import { isDivineFxCard, playDivineSummonFx, stopActiveDivineFx } from './divine_fx.js';
 import { stopActiveExodiaFx } from './exodia_fx.js';
-import { primePreAnimationVisuals } from './anim_sync.js';
+import { primePreAnimationVisuals, spawnStatFloatOnCard } from './anim_sync.js';
 
 export const ANIM_SPEEDS = Object.freeze([1, 2, 4]);
 export const nextAnimSpeed = (cur) => ANIM_SPEEDS[(ANIM_SPEEDS.indexOf(Number(cur)) + 1) % ANIM_SPEEDS.length] || 1;
@@ -97,7 +98,8 @@ export function classifyAnimationSteps(events, viewer = 0, { is2v2 = false } = {
       steps.push(def?.kind === 'monster' && !activatedUids.has(ev.cardUid)
         ? { kind: 'ACTIVATE_CARD', cardUid: ev.cardUid, cardId: ev.cardId, player: ev.player, explicitKind: 'monster', seat: seatTag(ev.player, is2v2) }
         : { kind: 'CHAIN_LINK', cardUid: ev.cardUid, linkNumber: ev.linkNumber, cardId: ev.cardId });
-    } else if (ev.type === 'DICE_ROLLED') steps.push({ kind: 'DICE', roll: ev.roll, player: ev.player, cardId: ev.cardId || null });
+    } else if (ev.type === 'DICE_ROLLED') steps.push({ kind: 'DICE', roll: ev.roll, player: ev.player, cardId: ev.cardId || null, delta: ev.delta ?? 0, perPip: ev.perPip ?? 100, sign: ev.sign ?? (ev.delta < 0 ? -1 : 1), seat: seatTag(ev.player, is2v2) });
+    else if (ev.type === 'STAT_MODIFIED' && ev.cardUid && (ev.atk || ev.def)) steps.push({ kind: 'STAT_MOD', cardUid: ev.cardUid, cardId: ev.cardId || null, atk: ev.atk || 0, def: ev.def || 0, beforeAtk: ev.beforeAtk, beforeDef: ev.beforeDef, afterAtk: ev.afterAtk, afterDef: ev.afterDef });
     else if (ev.type === 'COIN_FLIPPED') steps.push({ kind: 'COIN', result: ev.result, player: ev.player, cardId: ev.cardId || null });
     else if (ev.type === 'ATTACK_DECLARED') steps.push({ kind: 'ATTACK_TELEGRAPH', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, team: ev.team, direct: ev.targetUid === null, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
     else if (ev.type === 'BATTLE_RESOLVED') steps.push({ kind: 'ATTACK_IMPACT', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, outcome: ev.outcome, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
@@ -121,12 +123,7 @@ const ghostKey = (s) => s.cardUid || `${s.team ?? s.player}:${s.zone}:${s.slot}`
 export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = () => false, getSpeed = () => 1, getAudioSettings = () => ({}), onExodiaWin = null, onAutoInspect = null, onLockChange = () => {} } = {}) {
   const is2v2 = mode === '2v2';
   let busy = false, queue = Promise.resolve(), runGen = 0, cancelSleep = null, activeSync = null;
-
-  const sleep = (ms) => new Promise((resolve) => {
-    const id = setTimeout(() => { cancelSleep = null; resolve(); }, Math.max(0, ms));
-    cancelSleep = () => { clearTimeout(id); cancelSleep = null; resolve(); };
-  });
-
+  const sleep = (ms) => new Promise((resolve) => { const id = setTimeout(() => { cancelSleep = null; resolve(); }, Math.max(0, ms)); cancelSleep = () => { clearTimeout(id); cancelSleep = null; resolve(); }; });
   const hideOverlays = (ui) => [ui?.phaseBannerOverlay, ui?.drawGlideOverlay, ui?.cutinOverlay, ui?.resultOverlay].forEach((el) => { if (el) { el.classList.add('hidden'); el.innerHTML = ''; } });
   const showOverlay = (el, html, ms) => (!el ? Promise.resolve() : (el.innerHTML = html, el.classList.remove('hidden'), sleep(ms).then(() => { el.classList.add('hidden'); el.innerHTML = ''; })));
 
@@ -197,7 +194,14 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
         if (!fast) spawnDongSonSummonRing(field, locate(step.cardUid, step), scaleMs(600, 100)); await sleep(scaleMs(460, 35)); break;
       case 'CHAIN_LINK':
         if (step.cardId) onAutoInspect?.(step.cardId); pulseClass(findCardEl(ui, step.cardUid), 'anim-phase-pulse', scaleMs(560, 90)); await sleep(scaleMs(400, 30)); break;
-      case 'DICE': await playDiceRollOverlay(ui.cutinOverlay, step.roll, scaleMs(1200, 150), sleep); break;
+      case 'DICE': {
+        const who = step.seat || (step.player === viewer ? tr('Bạn', 'You') : tr('Đối thủ', 'Opponent'));
+        await rollDice({ cardId: step.cardId, rollerLabel: who, interactive: false, result: step.roll, perPip: step.perPip, sign: step.sign, rollDurationMs: scaleMs(DICE_ROLL_MS, 220), holdDurationMs: scaleMs(DICE_HOLD_MS, 260), reducedMotion: fast, audioSettings: getAudioSettings?.() });
+        break;
+      }
+      case 'STAT_MOD':
+        if (sync) sync.onStatApply(step, fast); else spawnStatFloatOnCard(findCardEl(ui, step.cardUid), step.atk, step.def, fast);
+        break;
       case 'COIN': await showOverlay(ui.phaseBannerOverlay, buildRibbonHtml(step.result === 'HEADS' ? tr('ĐỒNG XU: NGỬA!', 'COIN: HEADS!') : tr('ĐỒNG XU: ÚP!', 'COIN: TAILS!'), getCardDef(step.cardId)?.name || '', 'ribbon-team-ally'), scaleMs(900, 120)); break;
       case 'ATTACK_TELEGRAPH': {
         const atkEl = locate(step.attackerUid, step.attackerLoc), tgtEl = step.direct ? (typeof step.targetPlayer === 'number' ? ui.playerCards?.[step.targetPlayer] : null) : locate(step.targetUid, step.targetLoc);
@@ -231,7 +235,7 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
     runGen += 1;
     if (cancelSleep) cancelSleep();
     activeSync?.restoreAll(); activeSync = null;
-    stopActiveDivineFx(); stopActiveExodiaFx();
+    stopActiveDivineFx(); stopActiveExodiaFx(); stopActiveDiceUi();
     const ui = getUi?.(), field = ui?.fieldEl || ui?.selfMonsters?.closest?.('.duel-field');
     hideOverlays(ui); clearFieldVfx(field); clearCinemaVfx(field);
     busy = false; onLockChange(false);
@@ -274,6 +278,9 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
                 i += 1;
               }
               i -= 1; await sleep(scaleMs(500, 25));
+            } else if (steps[i].kind === 'STAT_MOD') {
+              while (i < steps.length && steps[i].kind === 'STAT_MOD') { await runStep(steps[i], ui, fast, steps[i + 1] || null, ghosts, scaleMs, sync); i += 1; }
+              i -= 1; await sleep(scaleMs(620, 45));
             } else await runStep(steps[i], ui, fast, steps[i + 1] || null, ghosts, scaleMs, sync);
           }
         } finally {

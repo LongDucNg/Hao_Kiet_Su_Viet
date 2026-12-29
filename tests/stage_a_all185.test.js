@@ -140,6 +140,8 @@ export function registerStageAAll185Tests(test, assert) {
     putTM(xSt, 0, 0, 0, 'nghia_quan_lam_son', 'xm1');
     const gd = xSt.players[0].hand[0];
     xSt = passTag(dispatchTag(xSt, getTagLegalActions(xSt, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === gd.uid)).nextState);
+    assert.equal(xSt.pending?.type, 'ROLL_DICE', '2vs2 Xúc Xắc May Mắn dừng chờ bấm Tung');
+    xSt = dispatchTag(xSt, { type: 'ROLL_DICE', player: 0 }).nextState;
     assert.ok(getTagEffectiveStats(xSt, xSt.teams[0].monsters[0]).atk > 1800, '2vs2 Xúc Xắc May Mắn (diceStatAll) phải tăng ATK thật');
 
     // Counter Trap respondKind trong 2vs2: Thiên Mệnh Chiếu (chỉ chặn Bẫy) KHÔNG được kích hoạt trước Phép!

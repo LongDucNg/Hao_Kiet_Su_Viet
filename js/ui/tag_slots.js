@@ -103,6 +103,7 @@ export function buildTagPromptDock(viewState, legalActions, viewerSeat, selected
       : p.type === 'SELECT_RITUAL_TRIBUTE' ? tr(`Hiến tế Nghi lễ (${p.currentLevel || 0}/${p.requiredLevel || 0}):`, `Ritual Tribute (${p.currentLevel || 0}/${p.requiredLevel || 0}):`)
       : p.type === 'CONFIRM_TRIGGER' ? tr(`Kích hoạt hiệu ứng của "${getCardName(getCardDef(p.trigger?.cardId))}"?`, `Activate "${getCardName(getCardDef(p.trigger?.cardId))}"?`)
       : p.type === 'ORDER_TOP_DECK' ? tr('Xếp lại thứ tự 2 lá đỉnh Bộ bài:', 'Reorder top 2 cards of Deck:')
+      : p.type === 'ROLL_DICE' ? tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!')
       : p.type === 'BATTLE_REPLAY' ? tr('Đánh lại (Battle Replay): chọn mục tiêu mới hoặc Hủy.', 'Battle Replay: select new target or Cancel.')
       : p.type === 'SELECT_TARGET' ? tr('Chọn mục tiêu phát sáng trên sân hoặc Mộ.', 'Select a highlighted target.')
       : p.type === 'SELECT_OPPONENT' ? tr('Chọn đối thủ nhận sát thương hiệu ứng:', 'Choose opponent for effect damage:')
@@ -176,6 +177,7 @@ export function formatTagLiveAction(maskedEvents, viewState) {
     if (!ev?.type) continue;
     const who = whoOf(ev.player ?? ev.active);
     if (ev.type === 'ATTACK_DECLARED') return tr(`${who} tuyên bố tấn công!`, `${who} declares an attack!`);
+    if (ev.type === 'DICE_ROLLED') return tr(`${who} tung ${getCardName(getCardDef(ev.cardId))} ra ${ev.roll} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`, `${who} rolls ${ev.roll} on ${getCardName(getCardDef(ev.cardId))} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`);
     if (ev.type === 'CARD_ACTIVATED' && ev.cardId) return tr(`${who} kích hoạt ${getCardName(getCardDef(ev.cardId))}`, `${who} activates ${getCardName(getCardDef(ev.cardId))}`);
     if (ev.type === 'MONSTER_SUMMONED') {
       if (ev.faceUp === false || ev.position === 'SET' || !ev.cardId) return tr(`${who} úp 1 Quái vật`, `${who} sets a monster`);

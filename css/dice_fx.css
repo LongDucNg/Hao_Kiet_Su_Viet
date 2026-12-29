@@ -1,0 +1,160 @@
+/* Hệ thống Xúc Xắc 3D tương tác (1,5s lăn + 1,5s giữ kết quả) & hiệu ứng nổi số chỉ số xanh/đỏ trên sân */
+
+@keyframes diceIdleFloat {
+  0%, 100% { transform: rotateX(-24deg) rotateY(32deg) translateY(0); }
+  50% { transform: rotateX(-16deg) rotateY(48deg) translateY(-6px); }
+}
+@keyframes diceTumble3d {
+  0%   { transform: rotateX(-24deg) rotateY(32deg) translateY(0) scale3d(1, 1, 1); }
+  35%  { transform: rotateX(340deg) rotateY(290deg) translateY(-22px) scale3d(1.12, 1.12, 1.12); }
+  74%  { transform: rotateX(calc(var(--end-rx, 720deg) - 48deg)) rotateY(calc(var(--end-ry, 720deg) - 38deg)) translateY(-5px) scale3d(1.03, 1.03, 1.03); }
+  90%  { transform: rotateX(calc(var(--end-rx, 720deg) + 7deg)) rotateY(calc(var(--end-ry, 720deg) - 5deg)) translateY(2px) scale3d(0.97, 0.97, 0.97); }
+  100% { transform: rotateX(var(--end-rx, 720deg)) rotateY(var(--end-ry, 720deg)) translateY(0) scale3d(1, 1, 1); }
+}
+@keyframes diceLandBounce {
+  0% { filter: drop-shadow(0 0 0 rgba(245, 216, 135, 0)); }
+  45% { filter: drop-shadow(0 0 24px rgba(255, 224, 118, 0.92)); }
+  100% { filter: drop-shadow(0 0 14px rgba(245, 216, 135, 0.62)); }
+}
+@keyframes diceResultPop {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.76); }
+  65% { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.06); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes statFloatRise {
+  0% { opacity: 0; transform: translate3d(-50%, 10px, 0) scale(0.72); }
+  18% { opacity: 1; transform: translate3d(-50%, -6px, 0) scale(1.1); }
+  76% { opacity: 1; transform: translate3d(-50%, -26px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -44px, 0) scale(0.92); }
+}
+@keyframes statCardGlowBuff {
+  0% { box-shadow: 0 0 0 0 rgba(74, 228, 138, 0.85); }
+  45% { box-shadow: 0 0 22px 4px rgba(74, 228, 138, 0.82); }
+  100% { box-shadow: 0 0 0 0 rgba(74, 228, 138, 0); }
+}
+@keyframes statCardGlowDebuff {
+  0% { box-shadow: 0 0 0 0 rgba(255, 92, 82, 0.85); }
+  45% { box-shadow: 0 0 22px 4px rgba(255, 92, 82, 0.82); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 92, 82, 0); }
+}
+
+.dice-screen-backdrop {
+  position: fixed; inset: 0; z-index: 86; display: grid; place-items: center; padding: 1rem;
+  background: radial-gradient(circle at center, rgba(24, 6, 8, 0.72) 0%, rgba(8, 2, 4, 0.86) 100%);
+  backdrop-filter: blur(3px); pointer-events: auto;
+}
+.dice-screen-backdrop.hidden { display: none; }
+
+.dice-stage-panel {
+  --die-size: 92px; --die-half: 46px; --dice-accent: #52e08e; --dice-glow: rgba(74, 228, 138, 0.42);
+  width: min(370px, 94vw); padding: 1.05rem 1.25rem 1.1rem; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 0.78rem; text-align: center;
+  border: 2px solid var(--gold-bright);
+  background: linear-gradient(180deg, rgba(44, 11, 13, 0.97) 0%, rgba(18, 4, 6, 0.99) 100%);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.88), 0 0 32px var(--dice-glow);
+}
+.dice-stage-panel.theme-debuff { --dice-accent: #ff7a70; --dice-glow: rgba(242, 74, 68, 0.44); }
+
+.dice-stage-head { display: flex; flex-direction: column; align-items: center; gap: 0.24rem; }
+.dice-kind-pill {
+  padding: 0.14rem 0.68rem; border-radius: 999px; font-size: 0.68rem; font-weight: 900;
+  letter-spacing: 0.14em; color: #160608; background: var(--dice-accent);
+  border: 1px solid #fff6dc; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.dice-card-title { margin: 0; font-family: var(--font-serif); font-size: 1.14rem; font-weight: 900; color: #fff4d2; }
+.dice-roller-who { font-size: 0.78rem; font-weight: 700; color: #e2caa0; }
+
+/* Khối xúc xắc 3D thực (6 mặt chuẩn CSS preserve-3d, dừng chính xác từng mặt 1–6) */
+.dice-3d-scene {
+  position: relative; width: calc(var(--die-size) + 44px); height: calc(var(--die-size) + 34px);
+  display: grid; place-items: center; perspective: 720px; margin: 0.15rem 0;
+}
+.dice-3d-cube {
+  position: relative; width: var(--die-size); height: var(--die-size);
+  transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(32deg);
+  will-change: transform;
+}
+.dice-3d-cube.is-idle { animation: diceIdleFloat 2.4s ease-in-out infinite; }
+.dice-3d-cube.is-tumbling { animation: diceTumble3d var(--dice-roll-ms, 1500ms) cubic-bezier(0.18, 0.84, 0.24, 1) forwards; }
+.dice-3d-cube.is-landed { animation: diceLandBounce 0.55s ease-out forwards; }
+
+.dice-3d-face {
+  position: absolute; inset: 0; border-radius: 14px; backface-visibility: hidden;
+  background: linear-gradient(145deg, #fff8e4 0%, #f1dfb4 58%, #d7b97a 100%);
+  border: 3px solid #cfa144;
+  box-shadow: inset 0 0 12px rgba(96, 52, 12, 0.34), inset 0 2px 2px rgba(255, 255, 255, 0.75);
+}
+.dice-3d-face.face-1 { transform: rotateY(0deg) translateZ(var(--die-half)); }
+.dice-3d-face.face-6 { transform: rotateY(180deg) translateZ(var(--die-half)); }
+.dice-3d-face.face-2 { transform: rotateY(90deg) translateZ(var(--die-half)); }
+.dice-3d-face.face-5 { transform: rotateY(-90deg) translateZ(var(--die-half)); }
+.dice-3d-face.face-3 { transform: rotateX(90deg) translateZ(var(--die-half)); }
+.dice-3d-face.face-4 { transform: rotateX(-90deg) translateZ(var(--die-half)); }
+
+.die-pip {
+  position: absolute; width: 18%; height: 18%; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 32%, #4e2218, #1c0806);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 245, 210, 0.7);
+}
+.die-pip.accent { background: radial-gradient(circle at 35% 32%, #ff5442, #9e120e); box-shadow: 0 0 4px rgba(200, 32, 24, 0.55); }
+.die-pip.pos-tl { top: 24%; left: 24%; } .die-pip.pos-tr { top: 24%; left: 76%; }
+.die-pip.pos-ml { top: 50%; left: 24%; } .die-pip.pos-mc { top: 50%; left: 50%; width: 22%; height: 22%; }
+.die-pip.pos-mr { top: 50%; left: 76%; } .die-pip.pos-bl { top: 76%; left: 24%; } .die-pip.pos-br { top: 76%; left: 76%; }
+
+.dice-3d-shadow {
+  position: absolute; bottom: 2px; width: 72%; height: 14px; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65), transparent 72%);
+  pointer-events: none;
+}
+
+.dice-result-slot { min-height: 62px; display: grid; place-items: center; width: 100%; }
+.dice-big-result {
+  display: flex; flex-direction: column; align-items: center; gap: 0.22rem;
+  animation: diceResultPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.dice-big-num {
+  font-family: var(--font-serif); font-size: 2.35rem; font-weight: 900; line-height: 1;
+  color: #fff6d0; text-shadow: 0 0 18px var(--dice-glow), 0 4px 10px rgba(0, 0, 0, 0.85);
+}
+.dice-formula-line {
+  padding: 0.28rem 0.82rem; border-radius: 999px; font-family: var(--font-sans); font-size: 0.96rem; font-weight: 900;
+  color: #e8ffef; background: rgba(16, 98, 56, 0.88); border: 1.5px solid #68f0a4;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55); white-space: nowrap;
+}
+.dice-big-result.is-debuff .dice-formula-line {
+  color: #ffeceb; background: rgba(146, 22, 22, 0.9); border-color: #ff8e80;
+}
+
+.dice-footer-slot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; min-height: 48px; }
+.dice-roll-btn {
+  min-width: 170px; min-height: 44px; font-family: var(--font-serif); font-size: 1.08rem; font-weight: 900;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  box-shadow: 0 0 22px rgba(245, 216, 135, 0.45), 0 8px 20px rgba(0, 0, 0, 0.65);
+}
+.dice-auto-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.24rem; }
+.dice-auto-bar { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: rgba(255, 240, 200, 0.14); border: 1px solid rgba(207, 161, 68, 0.45); }
+.dice-auto-fill { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #e09628, #fae29f); transition: width 0.12s linear; }
+.dice-auto-text, .dice-rolling-note { font-size: 0.78rem; font-weight: 700; color: #e2caa0; }
+.dice-rolling-note.landed { color: var(--gold-bright); }
+
+/* Hiệu ứng nổi số tăng/giảm ATK/DEF trực tiếp trên từng quái bị tác động */
+.stat-float-popup {
+  position: absolute; left: 50%; top: 22%; z-index: 28; pointer-events: none;
+  padding: 0.16rem 0.48rem; border-radius: 999px; font-family: var(--font-sans);
+  font-size: 0.72rem; font-weight: 900; letter-spacing: 0.02em; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8); will-change: transform, opacity;
+  animation: statFloatRise 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.stat-float-popup.is-buff { color: #eafff2; background: rgba(16, 128, 66, 0.95); border: 1.5px solid #72f5a8; }
+.stat-float-popup.is-debuff { color: #fff0ee; background: rgba(176, 26, 24, 0.95); border: 1.5px solid #ff9488; }
+.anim-stat-buff { animation: statCardGlowBuff 0.95s ease-out; }
+.anim-stat-debuff { animation: statCardGlowDebuff 0.95s ease-out; }
+
+@media (max-width: 640px) {
+  .dice-stage-panel { --die-size: 76px; --die-half: 38px; padding: 0.85rem 0.9rem; gap: 0.6rem; }
+  .dice-card-title { font-size: 1rem; }
+  .dice-big-num { font-size: 1.95rem; }
+  .dice-formula-line { font-size: 0.84rem; padding: 0.24rem 0.66rem; }
+  .dice-roll-btn { min-width: 146px; min-height: 42px; font-size: 0.98rem; }
+  .stat-float-popup { font-size: 0.64rem; padding: 0.12rem 0.38rem; }
+}

@@ -170,8 +170,10 @@ export function formatEvent(ev) {
       return tr('Đã hoàn tất hoặc hủy yêu cầu chờ.', 'Pending prompt resolved or cancelled.');
     case 'COIN_FLIPPED':
       return tr(`${who} tung đồng xu "${safeCardName(ev.cardId)}": ${ev.result === 'HEADS' ? 'NGỬA (Thắng!)' : 'ÚP (Thua!)'}.`, `${who} flips coin for "${safeCardName(ev.cardId)}": ${ev.result}!`);
-    case 'DICE_ROLLED':
-      return tr(`${who} tung xúc xắc "${safeCardName(ev.cardId)}" ra ${ev.roll} (${ev.delta > 0 ? '+' : ''}${ev.delta} CÔNG/THỦ).`, `${who} rolls ${ev.roll} for "${safeCardName(ev.cardId)}" (${ev.delta > 0 ? '+' : ''}${ev.delta} ATK/DEF).`);
+    case 'DICE_ROLLED': {
+      const perPip = ev.perPip || 100, sign = ev.delta >= 0 ? '+' : '';
+      return tr(`${who} tung xúc xắc "${safeCardName(ev.cardId)}" ra ${ev.roll} (${ev.roll} × ${perPip} = ${sign}${ev.delta} ATK/DEF).`, `${who} rolled ${ev.roll} for "${safeCardName(ev.cardId)}" (${ev.roll} × ${perPip} = ${sign}${ev.delta} ATK/DEF).`);
+    }
     case 'DESTINY_LETTER_PLACED':
       return tr(`${who} khắc "${safeCardName(ev.cardId)}" lên sân (${ev.from === 'hand' ? 'từ tay' : 'từ bộ bài'})!`, `${who} places "${safeCardName(ev.cardId)}" onto the field (from ${ev.from})!`);
     case 'CONTROL_CHANGED':
@@ -214,6 +216,7 @@ function formatPendingEvent(p) {
     CONFIRM_TRIGGER: ['xác nhận kích hoạt hiệu ứng', 'confirm trigger activation'],
     CHAIN_RESPONSE: ['đáp lại Chuỗi hiệu ứng', 'respond to the Chain'],
     ORDER_TOP_DECK: ['xếp lại 2 lá trên cùng Bộ bài', 'reorder the top 2 cards of the Deck'],
+    ROLL_DICE: ['tung xúc xắc', 'roll the die'],
     BATTLE_REPLAY: ['chọn lại mục tiêu đánh lại', 'choose a replay target']
   };
   return tr(`Chờ ${who} ${map[p.type]?.[0] || 'lựa chọn hành động'}.`, `Waiting for ${who} to ${map[p.type]?.[1] || 'choose an action'}.`);

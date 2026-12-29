@@ -4,6 +4,7 @@ import { getCardDef } from '../data/cards.js';
 import { createRngState, shuffleArray } from './rng.js';
 import { HAND_LIMIT, PHASES, START_HAND, START_LP, cloneState, createCardInstance, resetCardFieldProps } from './state.js';
 import { checkExodiaVictory } from './exodia_rules.js';
+import { maskDicePending } from './dice_rules.js';
 import { cleanupTagBoundTraps, cleanupTagDestinyBoardChain, triggerTagCoffinSellers } from './tag_hooks.js';
 
 export const TAG_PLAYER_COUNT = 4;
@@ -259,7 +260,7 @@ export function maskTagStateForPlayer(state, viewerSeat) {
     const isMyPending = p.type === 'CHAIN_RESPONSE'
       ? p.respondingTeam === myTeam
       : p.player === viewerSeat;
-    if (!isMyPending) masked.pending = { type: p.type, player: p.player ?? null, respondingTeam: p.respondingTeam ?? null, waiting: true };
+    if (!isMyPending) masked.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : { type: p.type, player: p.player ?? null, respondingTeam: p.respondingTeam ?? null, waiting: true };
   }
   return masked;
 }
@@ -275,7 +276,7 @@ export function maskTagEventsForPlayer(events, viewerSeat) {
     if (copy.type === 'PENDING_SET' && copy.pending) {
       const p = copy.pending;
       const mine = p.type === 'CHAIN_RESPONSE' ? p.respondingTeam === myTeam : p.player === viewerSeat;
-      if (!mine) copy.pending = { type: p.type, player: p.player ?? null, waiting: true };
+      if (!mine) copy.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : { type: p.type, player: p.player ?? null, waiting: true };
     }
     return copy;
   });

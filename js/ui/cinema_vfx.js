@@ -3,6 +3,7 @@
 import { getCardDef } from '../data/cards.js';
 import { getCardName, tr } from '../i18n.js';
 import { createCardBackSvg, createDongSonEmblemSvg, escapeHtml, getCardFrameClass } from './cardview.js';
+import { rollDice } from './dice_roller.js';
 
 function getRelCenter(fieldEl, targetEl) {
   if (!fieldEl || !targetEl || typeof fieldEl.getBoundingClientRect !== 'function') return null;
@@ -163,21 +164,9 @@ export function spawnShatterToGraveVfx(fieldEl, slotEl, graveEl, duration = 600,
   return node;
 }
 
-export function playDiceRollOverlay(overlayEl, finalRoll, durationMs = 1250, waitFn = (ms) => new Promise((r) => setTimeout(r, ms))) {
-  if (!overlayEl || typeof document === 'undefined') return Promise.resolve();
-  const safeVal = Math.max(1, Math.min(6, Number(finalRoll) || 1));
-  overlayEl.innerHTML = `<div class="cinema-dice-box"><span class="cinema-dice-kicker">${escapeHtml(tr('Tung Xúc Xắc', 'Dice Roll'))}</span><div class="cinema-dice-cube is-rolling" id="cinema-dice-cube">${buildDieFaceSvg(((safeVal + 2) % 6) + 1)}</div><strong class="cinema-dice-result" id="cinema-dice-result">...</strong></div>`;
-  overlayEl.classList.remove('hidden');
-  const cube = overlayEl.querySelector('#cinema-dice-cube'), resEl = overlayEl.querySelector('#cinema-dice-result');
-  let tick = 0;
-  const interval = setInterval(() => { tick += 1; if (cube) cube.innerHTML = buildDieFaceSvg(((tick * 2 + safeVal) % 6) + 1); }, 95);
-  const rollPhase = Math.round(durationMs * 0.65), settlePhase = Math.max(120, durationMs - rollPhase);
-  return waitFn(rollPhase).then(() => {
-    clearInterval(interval);
-    if (cube) { cube.classList.remove('is-rolling'); cube.classList.add('is-landed'); cube.innerHTML = buildDieFaceSvg(safeVal); }
-    if (resEl) resEl.textContent = tr(`Kết quả: ${safeVal}`, `Result: ${safeVal}`);
-    return waitFn(settlePhase);
-  }).finally(() => { clearInterval(interval); overlayEl.classList.add('hidden'); overlayEl.innerHTML = ''; });
+export function playDiceRollOverlay(overlayEl, finalRoll, durationMs = 3000) {
+  const half = Math.max(200, Math.round(durationMs / 2));
+  return rollDice({ hostEl: overlayEl, interactive: false, result: finalRoll, rollDurationMs: half, holdDurationMs: half });
 }
 
 export function spawnSetCardGlideVfx(fieldEl, targetEl, { isMonster = false, isAlly = true } = {}, duration = 520) {

@@ -18,6 +18,7 @@ import {
   advanceTagTurn, getTagChainResponseActions, handleTagChainAndPending, openTagCombinedTriggersWindow, resolveTagChain
 } from './tag_chain.js';
 import { checkExodiaVictory, getExodiaPendingActions, handleOrderTopDeckAction } from './exodia_rules.js';
+import { resolveDiceRollPending } from './dice_rules.js';
 
 export function getTagLegalActions(state, seat) {
   if (!state || state.winner !== null) return [];
@@ -68,6 +69,7 @@ export function getTagLegalActions(state, seat) {
     if (p.type === 'SELECT_RITUAL_TRIBUTE') return (p.candidates || []).map((c) => ({ type: 'SELECT_RITUAL_TRIBUTE', player: seat, tributeUid: c.uid }));
     if (p.type === 'CONFIRM_TRIGGER') return [{ type: 'ACCEPT_TRIGGER', player: seat }, { type: 'DECLINE_TRIGGER', player: seat }];
     if (p.type === 'ORDER_TOP_DECK') return getExodiaPendingActions(state, seat);
+    if (p.type === 'ROLL_DICE') return [{ type: 'ROLL_DICE', player: seat }];
     if (p.type === 'BATTLE_REPLAY') {
       const oppMons = oppBoard.monsters.filter(Boolean), oppAlive = getAliveTeamSeats(state, oppT);
       const tgts = oppMons.length === 0
@@ -282,6 +284,7 @@ export function dispatchTag(state, action) {
     return finalize();
   }
   if (action.type === 'ORDER_TOP_DECK') { handleOrderTopDeckAction(next, action, events); resolveTagChain(next, events); return finalize(); }
+  if (action.type === 'ROLL_DICE') { resolveDiceRollPending(next, action, events, { getMonsters: (s, side, act) => s.teams[side === 'opp' ? 1 - teamOf(act) : teamOf(act)].monsters, getStats: getTagEffectiveStats }); resolveTagChain(next, events); return finalize(); }
   handleTagChainAndPending(next, action, events);
   return finalize();
 }

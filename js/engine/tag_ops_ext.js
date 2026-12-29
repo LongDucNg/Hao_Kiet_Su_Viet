@@ -1,7 +1,8 @@
 // Phép toán hiệu ứng mở rộng cho 2vs2 Tag Duel (Thần Minh, Battle City, Ngũ Hành, Ngũ Linh) — đồng bộ 100% với effect_ops_ext.js
 
 import { getCardDef } from '../data/cards.js';
-import { flipCoin, nextInt, rollDie } from './rng.js';
+import { flipCoin, nextInt } from './rng.js';
+import { openDiceRollPending } from './dice_rules.js';
 import { createCardInstance } from './state.js';
 import { startReorderTopDeckPending } from './exodia_rules.js';
 import {
@@ -176,19 +177,9 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       }
       return true;
     }
-    case 'diceStatAll': {
-      const rolled = rollDie(state.rngState, 6);
-      state.rngState = rolled.rngState;
-      const delta = rolled.result * (op.perPip ?? 100) * (op.sign ?? 1);
-      events.push({ type: 'DICE_ROLLED', player: act, cardUid: link.cardUid, cardId: link.cardId, roll: rolled.result, delta });
-      const b = op.side === 'opp' ? oppB : myB, srcKind = getCardDef(link.cardId)?.kind || null;
-      for (const m of b.monsters) {
-        if (!m || !m.faceUp) continue;
-        m.modifiers.push({ atk: delta, def: delta, duration: op.duration || 'endOfTurn', sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind });
-        events.push({ type: 'STAT_MODIFIED', player: act, cardUid: m.uid, cardId: m.id, atk: delta, def: delta });
-      }
+    case 'diceStatAll':
+      openDiceRollPending(state, link, op, events);
       return true;
-    }
     case 'stealGraveMonster': {
       if (!targetUid) return true;
       for (const os of teamSeats(oppT)) {

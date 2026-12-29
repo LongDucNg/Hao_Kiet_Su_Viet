@@ -1,7 +1,8 @@
 // Thao tác hiệu ứng mở rộng (Thần Minh Battle City & cơ chế 4 archetype mới) — thuần Engine, không đụng DOM
 
 import { getCardDef } from '../data/cards.js';
-import { flipCoin, nextInt, rollDie } from './rng.js';
+import { flipCoin, nextInt } from './rng.js';
+import { openDiceRollPending } from './dice_rules.js';
 import { PLAYER_COUNT, checkVictoryByLP, createCardInstance, findFieldCard, sendMonsterToGrave, sendSpellOrFieldToGrave } from './state.js';
 import { triggerCoffinSellers } from './board_hooks.js';
 
@@ -171,20 +172,9 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       }
       return true;
     }
-    case 'diceStatAll': {
-      const rolled = rollDie(state.rngState, 6);
-      state.rngState = rolled.rngState;
-      const delta = rolled.result * (op.perPip ?? 100) * (op.sign ?? 1);
-      events.push({ type: 'DICE_ROLLED', player: selfIdx, cardUid: link.cardUid, cardId: link.cardId, roll: rolled.result, delta });
-      const targetSide = op.side === 'opp' ? oppIdx : selfIdx;
-      const srcKind = getCardDef(link.cardId)?.kind || null;
-      for (const m of state.players[targetSide].monsters) {
-        if (!m || !m.faceUp) continue;
-        m.modifiers.push({ atk: delta, def: delta, duration: op.duration || 'endOfTurn', sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind });
-        events.push({ type: 'STAT_MODIFIED', player: selfIdx, cardUid: m.uid, cardId: m.id, atk: delta, def: delta });
-      }
+    case 'diceStatAll':
+      openDiceRollPending(state, link, op, events);
       return true;
-    }
     case 'stealGraveMonster': {
       if (!targetUid) return true;
       const opp = state.players[oppIdx];

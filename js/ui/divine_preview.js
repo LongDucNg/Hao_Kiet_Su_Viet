@@ -5,6 +5,7 @@ import { getCardName, tr } from '../i18n.js';
 import { attachCardArt, createDongSonEmblemSvg, escapeHtml, getCardFrameClass, renderCardDetail } from './cardview.js';
 import { DIVINE_FX_IDS, playDivineSummonFx, stopActiveDivineFx } from './divine_fx.js';
 import { playExodiaSummonFx, playExodiaVictoryFx, stopActiveExodiaFx } from './exodia_fx.js';
+import { DICE_HOLD_MS, DICE_ROLL_MS, rollDice, stopActiveDiceUi } from './dice_roller.js';
 
 // Hằng số cho phép ẩn mục "Thử hiệu ứng Thần" ở menu chính khi không cần
 export const SHOW_FX_PREVIEW = true;
@@ -27,6 +28,7 @@ export function cleanupDivinePreview() {
   previewState.playingAll = false;
   stopActiveDivineFx();
   stopActiveExodiaFx();
+  stopActiveDiceUi();
 }
 
 const DIVINE_TAGLINES = Object.freeze({
@@ -82,6 +84,20 @@ export function renderDivinePreviewView(host, state, handlers) {
       </div></article>`;
   }).join('');
 
+  const dicePreviewCards = [
+    { id: 'xuc_xac_may_man', sign: 1, desc: tr('Phép Tức Thời: bấm Tung xúc xắc 3D (1,5s lăn + 1,5s kết quả), tăng +(số × 100) ATK/DEF.', 'Quick-Play Spell: interactive 3D dice roll, +(roll × 100) ATK/DEF.') },
+    { id: 'xuc_xac_doat_menh', sign: -1, desc: tr('Bẫy Thường: bấm Tung xúc xắc 3D (1,5s lăn + 1,5s kết quả), giảm −(số × 100) ATK/DEF.', 'Normal Trap: interactive 3D dice roll, −(roll × 100) ATK/DEF.') }
+  ].map((it) => {
+    const def = getCardDef(it.id);
+    if (!def) return '';
+    const isPl = previewState.playingId === it.id;
+    return `<article class="dfx-prev-card imperial-panel ${getCardFrameClass(def)}${isPl ? ' is-playing' : ''}">
+      <button type="button" class="dfx-prev-art-btn" data-dfx-inspect="${it.id}"><div class="dfx-prev-art" data-dfx-art="${it.id}">${createDongSonEmblemSvg(def)}</div><span class="dfx-prev-dur">~3.0s</span></button>
+      <div class="dfx-prev-info"><h3>${escapeHtml(getCardName(def))}</h3><p class="muted small">${escapeHtml(it.desc)}</p>
+        <button type="button" class="btn btn-gold dfx-play-btn" data-dice-play="${it.id}" data-dice-sign="${it.sign}">${isPl ? tr('Đang tung...', 'Rolling...') : tr('Thử tung xúc xắc', 'Test Dice Roll')}</button>
+      </div></article>`;
+  }).join('');
+
   const inspectDef = previewState.selectedInspectId ? getCardDef(previewState.selectedInspectId) : null;
   const inspectModal = inspectDef ? `
     <div class="dfx-inspect-backdrop" id="dfx-inspect-backdrop" role="dialog" aria-label="${escapeHtml(getCardName(inspectDef))}">
@@ -108,7 +124,7 @@ export function renderDivinePreviewView(host, state, handlers) {
           ${escapeHtml(tr('Chiếu chậm 0.5×', 'Slow-Mo 0.5×'))}: ${previewState.slowMo ? 'ON' : 'OFF'}
         </button>
       </div>
-      <div class="dfx-prev-grid">${cardsHtml}${exodiaPreviewCards}</div>
+      <div class="dfx-prev-grid">${cardsHtml}${exodiaPreviewCards}${dicePreviewCards}</div>
       <div class="hub-sub-foot">
         <button type="button" class="hub-back-btn" id="dfx-back-btn">${escapeHtml(tr('QUAY LẠI', 'BACK'))}</button>
       </div>
@@ -162,9 +178,21 @@ export function renderDivinePreviewView(host, state, handlers) {
   host.querySelectorAll('[data-dfx-play]').forEach((b) => b.addEventListener('click', () => playOne(b.dataset.dfxPlay)));
   host.querySelectorAll('[data-exfx-play]').forEach((b) => b.addEventListener('click', async () => {
     const k = b.dataset.exfxPlay, myTok = ++sequenceToken;
-    stopActiveDivineFx(); stopActiveExodiaFx(); previewState.playingId = k; rerender();
+    stopActiveDivineFx(); stopActiveExodiaFx(); stopActiveDiceUi(); previewState.playingId = k; rerender();
     const fn = k === 'ngu_linh_victory' ? playExodiaVictoryFx : playExodiaSummonFx;
     await fn(buildPlayOpts(k));
+    if (myTok === sequenceToken) { previewState.playingId = null; rerender(); }
+  }));
+  host.querySelectorAll('[data-dice-play]').forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.dicePlay, sign = Number(b.dataset.diceSign) < 0 ? -1 : 1, myTok = ++sequenceToken;
+    stopActiveDivineFx(); stopActiveExodiaFx(); stopActiveDiceUi(); previewState.playingId = id; rerender();
+    const mult = previewState.slowMo ? 2 : 1;
+    await rollDice({
+      cardId: id, rollerLabel: tr('Chế độ Xem thử', 'Preview Mode'), interactive: true, perPip: 100, sign,
+      rollDurationMs: DICE_ROLL_MS * mult, holdDurationMs: DICE_HOLD_MS * mult,
+      reducedMotion: previewState.reduceMotion,
+      audioSettings: { ...audioBase, muted: !previewState.soundOn, sfxEnabled: previewState.soundOn }
+    });
     if (myTok === sequenceToken) { previewState.playingId = null; rerender(); }
   }));
   host.querySelectorAll('[data-dfx-inspect]').forEach((b) => b.addEventListener('click', () => {

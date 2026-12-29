@@ -20,6 +20,7 @@ import { formatTagLiveAction, isTagViewerInControl } from './tag_slots.js';
 import { collectGraveTargetGroups, renderGraveTargetPicker, renderTagPositionModal } from './grave_picker.js';
 import { createTagLobbyFlow } from './tag_lobby_modal.js';
 import { createAnimationQueue, nextAnimSpeed } from './animationQueue.js';
+import { isDiceOverlayActive, syncDicePendingOverlay } from './dice_roller.js';
 import { playExodiaFullSequence } from './exodia_fx.js';
 
 export function createTagDuelController({
@@ -59,12 +60,7 @@ export function createTagDuelController({
     if (!tagState || tagState.winner !== null) { clearActiveTagDuel(); return; }
     saveActiveTagDuel({ tagState, viewerSeat, aiDifficulty, lastOfflineOpts, tagClock, lastClockTurn, liveActionText, resumeOnBoot });
   };
-  const stopTimers = () => {
-    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
-    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-    if (postModalTimer) { clearTimeout(postModalTimer); postModalTimer = null; }
-    aiToken += 1; viewGen += 1; animQueue.clear(); closeCardActionMenu(cardActionMenuEl);
-  };
+  const stopTimers = () => { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } if (postModalTimer) { clearTimeout(postModalTimer); postModalTimer = null; } aiToken += 1; viewGen += 1; animQueue.clear(); closeCardActionMenu(cardActionMenuEl); };
   const closeOnline = () => { onlineSession?.destroy?.(); onlineSession = null; onlineView = null; };
   const leaveToMenu = () => { if (!onlineSession && tagState?.winner === null) setActiveTagDuelAutoResume(false); stopTimers(); closeOnline(); tagState = null; lobby.clearRoom(); chatOpen = false; chatDrawerEl?.classList.add('hidden'); onBackMenu?.(); };
 
@@ -83,7 +79,7 @@ export function createTagDuelController({
   function startClockLoop() {
     if (clockTimer) return;
     clockTimer = setInterval(() => {
-      if (!isActiveView() || animQueue.isBusy()) return;
+      if (!isActiveView() || animQueue.isBusy() || isDiceOverlayActive()) return;
       const v = getCurrentView(); if (!v || v.winner !== null) return;
       const actor = v.pending?.player ?? v.active, ticked = tickTurnClock(tagClock, actor, 1);
       tagClock = ticked.clock; syncTagClockUi(screenEl, tagClock, actor, true);
@@ -185,8 +181,10 @@ export function createTagDuelController({
 
     const syncPendingModal = () => {
       if (!isActiveView()) return;
-      const cur = getCurrentView(), curLegal = getLegal();
-      if (!cur || !isTagViewerInControl(cur, curLegal, viewerSeat)) { if (modalEl?.querySelector?.('.grave-picker-modal, .pos-picker-modal')) modalEl.classList.add('hidden'); return; }
+      const cur = getCurrentView(), curLegal = getLegal(), inCtrl = isTagViewerInControl(cur, curLegal, viewerSeat);
+      const dRoller = cur?.pending?.type === 'ROLL_DICE' ? `${TAG_SEAT_LABELS[cur.pending.player] || ''} · ${cur.players?.[cur.pending.player]?.name || ''}` : '';
+      syncDicePendingOverlay(cur, viewerSeat, { rollerLabel: dRoller, canInteract: inCtrl, onTriggerRoll: () => sendTagAction({ type: 'ROLL_DICE', player: viewerSeat }) });
+      if (!cur || !inCtrl) { if (modalEl?.querySelector?.('.grave-picker-modal, .pos-picker-modal')) modalEl.classList.add('hidden'); return; }
       if (cur.pending?.type === 'SELECT_TARGET' && collectGraveTargetGroups(cur, curLegal, viewerSeat, { is2v2: true }).totalTargets > 0) { if (!gravePickerMinimized) showGravePicker(cur, curLegal, null); }
       else if (cur.pending?.type === 'SELECT_POSITION') renderTagPositionModal(modalEl, cur.pending, curLegal, { onAction: sendTagAction });
       else if (modalEl?.querySelector?.('.grave-picker-modal, .pos-picker-modal')) modalEl.classList.add('hidden');

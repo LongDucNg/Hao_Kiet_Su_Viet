@@ -39,6 +39,7 @@ import { collectEventTriggers } from './triggers.js';
 import { handleSpecialSummonPending } from './special_summon.js';
 import { handleContactFusion, handleSelectOppTribute, handleSpecialHandSummon } from './special_rules.js';
 import { checkExodiaVictory, flushExodiaFieldToGraveHooks, handleOrderTopDeckAction } from './exodia_rules.js';
+import { resolveDiceRollPending } from './dice_rules.js';
 
 function runStandbyAndContinue(state, events) {
   if (state.winner !== null) return;
@@ -266,6 +267,10 @@ export function applyAction(state, action) {
         break;
       case 'ORDER_TOP_DECK':
         handleOrderTopDeckAction(nextState, effectiveAction, events);
+        continueChainResolution(nextState, events);
+        break;
+      case 'ROLL_DICE':
+        resolveDiceRollPending(nextState, effectiveAction, events, { getMonsters: (s, side, act) => s.players[side === 'opp' ? 1 - act : act].monsters, getStats: getEffectiveStats });
         continueChainResolution(nextState, events);
         break;
       default:

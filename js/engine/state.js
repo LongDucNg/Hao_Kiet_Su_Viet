@@ -3,6 +3,7 @@
 import { createRngState, shuffleArray } from './rng.js';
 import { getCardDef } from '../data/cards.js';
 import { cleanupBoundTraps, cleanupDestinyBoardChain, triggerCoffinSellers } from './board_hooks.js';
+import { maskDicePending } from './dice_rules.js';
 
 export const PLAYER_COUNT = 2;
 export const HAND_LIMIT = 7;
@@ -260,7 +261,7 @@ export function maskStateForPlayer(state, viewerIndex) {
   masked.players[opp].field = maskFaceDownCard(masked.players[opp].field);
 
   if (masked.pending && masked.pending.player !== viewerIndex) {
-    masked.pending = { type: masked.pending.type, player: masked.pending.player, waiting: true };
+    masked.pending = masked.pending.type === 'ROLL_DICE' ? maskDicePending(masked.pending, false) : { type: masked.pending.type, player: masked.pending.player, waiting: true };
   }
   if (masked.pendingPrompt && masked.pendingPrompt.player !== viewerIndex) {
     masked.pendingPrompt = { kind: masked.pendingPrompt.kind, player: masked.pendingPrompt.player, waiting: true, required: 0, selectedCount: 0, cancelable: false, options: [] };
@@ -271,7 +272,7 @@ export function maskStateForPlayer(state, viewerIndex) {
 export function maskEventsForPlayer(events, viewerIndex) {
   return events.map((ev) => {
     if (ev.type === 'PENDING_SET' && ev.pending && ev.pending.player !== viewerIndex) {
-      return { type: ev.type, pending: { type: ev.pending.type, player: ev.pending.player, waiting: true } };
+      return { type: ev.type, pending: ev.pending.type === 'ROLL_DICE' ? maskDicePending(ev.pending, false) : { type: ev.pending.type, player: ev.pending.player, waiting: true } };
     }
     if (ev.player === viewerIndex) return { ...ev };
     if (ev.type === 'CARD_DRAWN') {

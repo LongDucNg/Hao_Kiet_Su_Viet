@@ -61,6 +61,7 @@ function bannerTextForPending(p) {
     SELECT_HAND_SUMMON: tr('Chọn một quái trên tay để triệu hồi đặc biệt (hoặc Bỏ qua).', 'Select a monster in hand to Special Summon (or Skip).'),
     SELECT_POSITION: tr('Chọn thế chiến đấu cho lá bài.', 'Choose the battle position for the card.'),
     ORDER_TOP_DECK: tr('Phượng Tả: xem và xếp lại thứ tự 2 lá trên cùng Bộ bài của bạn.', 'Phoenix Left: reorder the top 2 cards of your Deck.'),
+    ROLL_DICE: tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!'),
     BATTLE_REPLAY: tr('Đánh lại (Battle Replay): chọn mục tiêu mới trên sân địch, Đánh trực tiếp hoặc Hủy đòn đánh.', 'Battle Replay: select a new target, Direct Attack, or Cancel Attack.')
   };
   return map[p.type] || '';

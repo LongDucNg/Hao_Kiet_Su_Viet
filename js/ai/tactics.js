@@ -8,7 +8,7 @@ import { computeThreatScore, detectArchetypeStyle, getStaleOppTrapCount, isWinco
 import { getProSequencingBonus, pickOptimalBattleBonus } from './combos.js';
 import {
   getCardOps, isBuffSpellDef, isTempAtkBuffDef, getTributeNetDelta,
-  findCardInMasked, hasSameSpellBuffOnMonster, getOppBoardSummary, scorePendingChoice, scoreBattleCitySpecial
+  findCardInMasked, hasSameSpellBuffOnMonster, getOppBoardSummary, scorePendingChoice, scoreBattleCitySpecial, scoreDiceCardTiming
 } from './tactics_pending.js';
 
 export { findCardInMasked, hasSameSpellBuffOnMonster };
@@ -85,6 +85,8 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
   const style = isHigh ? detectArchetypeStyle(masked, aiIndex) : 'aggro';
 
   if (ops.some((d) => d.op === 'win')) return 100000;
+  const diceScore = scoreDiceCardTiming(masked, aiIndex, def, tier, oppInfo);
+  if (diceScore !== null) return diceScore;
   const specialScore = scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo);
   if (specialScore !== null) return specialScore;
   if (subs.includes('field') && me.field?.faceUp && me.field.id === def.id) return -950;
@@ -207,6 +209,7 @@ export function heuristicScoreAction(masked, aiIndex, action, difficulty = 'medi
     case 'SPECIAL_SUMMON_HAND': return scoreBattleCitySpecial(masked, aiIndex, action, null, oppInfo) + seqBonus;
     case 'DECLINE_TRIGGER': return -300;
     case 'SPECIAL_SUMMON_DIVINE': return 100000;
+    case 'ROLL_DICE': return 100000;
     case 'DECLARE_ATTACK':
     case 'REPLAY_ATTACK': return scoreAttackTactic(masked, aiIndex, action, tier, memory);
     case 'CANCEL_ATTACK': return -120;

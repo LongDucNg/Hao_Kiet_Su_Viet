@@ -63,7 +63,7 @@ export function buildPendingPrompt(state, legalActions = []) {
     required,
     selectedCount,
     cancelable: options.some((a) => a.type === 'CANCEL_PENDING' || a.type === 'SKIP_PENDING' || a.type === 'CANCEL_ATTACK' || a.type === 'PASS_CHAIN' || a.type === 'DECLINE_TRIGGER'),
-    sourceCardId: p.trigger?.cardId || p.activation?.cardId || p.fusionId || p.monsterId || null,
+    sourceCardId: p.trigger?.cardId || p.activation?.cardId || p.fusionId || p.monsterId || p.cardId || null,
     battleTargetUid: state.battleContext?.targetUid ?? null,
     options
   };

@@ -17,15 +17,38 @@ export function getCardOps(def) {
 export function isBuffSpellDef(def) {
   if (!def || def.kind !== 'spell') return false;
   if ((def.sub || []).includes('equip')) return true;
-  return getCardOps(def).some((d) => d.op === 'modifyStat' && ((d.atk || 0) > 0 || (d.def || 0) > 0));
+  return getCardOps(def).some((d) => (d.op === 'modifyStat' && ((d.atk || 0) > 0 || (d.def || 0) > 0)) || (d.op === 'diceStatAll' && (d.sign ?? 1) > 0));
 }
 
 export function isTempAtkBuffDef(def) {
-  return getCardOps(def).some((d) => d.op === 'modifyStat' && (d.atk || 0) > 0 && d.duration === 'endOfTurn');
+  return getCardOps(def).some((d) => ((d.op === 'modifyStat' && (d.atk || 0) > 0) || (d.op === 'diceStatAll' && (d.sign ?? 1) > 0)) && d.duration === 'endOfTurn');
 }
 
 export function isDebuffCardDef(def) {
-  return getCardOps(def).some((d) => d.op === 'modifyStat' && (d.atk || 0) < 0);
+  return getCardOps(def).some((d) => (d.op === 'modifyStat' && (d.atk || 0) < 0) || (d.op === 'diceStatAll' && (d.sign ?? 1) < 0));
+}
+
+export function scoreDiceCardTiming(masked, aiIndex, def, difficulty, oppInfo) {
+  const op = getCardOps(def).find((d) => d.op === 'diceStatAll');
+  if (!op) return null;
+  const isEasy = normalizeDifficulty(difficulty) === 'easy', isBuff = (op.sign ?? 1) > 0;
+  const me = masked.players[aiIndex], opp = masked.players[1 - aiIndex];
+  const ready = me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked);
+  const myBest = Math.max(0, ...ready.map((m) => getEffectiveStats(masked, m).atk)), oppMin = Math.min(oppInfo.minAtk, oppInfo.minDef);
+  if (masked.pending?.type === 'CHAIN_RESPONSE') {
+    const ctx = masked.pending.context || {};
+    if (ctx.event !== 'ATTACK') return isEasy ? 760 : -340;
+    const oppAtk = ctx.attackerPlayer !== aiIndex, inc = ctx.attackerAtk || 1500;
+    const tgt = me.monsters.find((m) => m && m.uid === ctx.targetUid);
+    const mySt = tgt?.faceUp ? (tgt.position === 'ATK' ? getEffectiveStats(masked, tgt).atk : getEffectiveStats(masked, tgt).def) : 0;
+    if (!isBuff) return oppAtk && ((ctx.direct && inc >= 1400) || inc >= mySt || inc >= me.lp) ? 1760 : (!oppAtk && oppMin < Infinity && myBest <= oppMin && myBest + 550 > oppMin ? 1620 : (isEasy ? 880 : -360));
+    if (oppAtk) return (tgt?.faceUp && inc >= mySt && mySt + 550 > inc) ? 1680 : (isEasy ? 840 : -380);
+    return (ctx.direct && (ctx.attackerAtk || myBest) + 500 >= opp.lp) || (ctx.targetAtk > 0 && (ctx.attackerAtk || myBest) <= ctx.targetAtk && (ctx.attackerAtk || myBest) + 550 > ctx.targetAtk) ? 1660 : (isEasy ? 820 : -380);
+  }
+  if (!isBuff) return (masked.phase === 'BP' && masked.turn > 1 && ready.length > 0 && oppMin < Infinity && myBest <= oppMin && myBest + 550 > oppMin) ? 1240 : (isEasy ? 460 : -680);
+  if (masked.turn === 1 || masked.phase === 'M2' || ready.length === 0) return -920;
+  const swings = (oppInfo.bestAtk > 0 && myBest <= oppInfo.bestAtk && myBest + 550 > oppInfo.bestAtk) || (oppMin < Infinity && myBest <= oppMin && myBest + 550 > oppMin) || (oppInfo.totalMons === 0 && (ready.length >= 2 || myBest + 500 >= opp.lp));
+  return swings ? 1180 : (isEasy ? 520 : -540);
 }
 
 export function isHighThreatDef(def) {

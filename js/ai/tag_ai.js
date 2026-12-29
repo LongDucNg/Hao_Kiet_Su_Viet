@@ -32,6 +32,7 @@ function scoreTagAction(masked, seat, action, tier) {
     case 'CANCEL_PENDING': return -500;
     case 'SKIP_PENDING': return -50;
     case 'SPECIAL_SUMMON_DIVINE': return 9500;
+    case 'ROLL_DICE': return 100000;
     case 'CONTACT_FUSION': {
       const ex = me.extra.find((e) => e.uid === action.fusionUid), d = ex ? getCardDef(ex.id) : null;
       return 1250 + (d?.atk || 2200) * 0.25;
@@ -70,6 +71,16 @@ function scoreTagAction(masked, seat, action, tier) {
       if (def?.id === 'dung_hop_hao_khi' || (def?.sub || []).includes('ritual')) return 1180;
       if (def?.id === 'hoi_sinh_hao_kiet' || def?.id === 'cuop_trai') return 1020;
       if (def?.id === 'ong_but_thoi_gian') return oppB.monsters.filter(Boolean).length >= myB.monsters.filter(Boolean).length ? 920 : 80;
+      if (def?.id === 'xuc_xac_may_man') {
+        if (masked.pending?.type === 'CHAIN_RESPONSE') return masked.pending.context?.event === 'ATTACK' ? 1480 : -260;
+        if (masked.turn <= 3 || masked.phase === 'M2') return -760;
+        const ready = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked);
+        return ready.length > 0 ? 1080 : -420;
+      }
+      if (def?.id === 'xuc_xac_doat_menh') {
+        if (masked.pending?.type === 'CHAIN_RESPONSE') return masked.pending.context?.event === 'ATTACK' ? 1560 : -280;
+        return (masked.phase === 'BP' && masked.turn > 3 && oppMaxAtk > 0) ? 1120 : -580;
+      }
       if (action.zone === 'monsters') return 940;
       if (def?.kind === 'spell') return 780;
       return tier === 'easy' ? 680 : 620;

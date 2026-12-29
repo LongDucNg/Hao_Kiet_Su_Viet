@@ -20,8 +20,26 @@ export function createTagOnlineSession({
   let lastSeenSeq = 0;
   const processedActionIds = new Set();
   let hostBusy = Promise.resolve();
+  let diceAutoTimer = null;
   let actCounter = 0;
   let chatCounter = 0;
+
+  const clearDiceAutoTimer = () => { if (diceAutoTimer !== null) { clearTimeout(diceAutoTimer); diceAutoTimer = null; } };
+  const scheduleHostDiceTimeout = () => {
+    clearDiceAutoTimer();
+    if (role !== 'host' || destroyed || !fullState || fullState.winner !== null || fullState.pending?.type !== 'ROLL_DICE') return;
+    const roller = fullState.pending.player, uidRef = fullState.pending.cardUid;
+    if (fullState.players[roller]?.seatType !== 'human') return;
+    diceAutoTimer = setTimeout(() => {
+      diceAutoTimer = null;
+      hostBusy = hostBusy.then(async () => {
+        if (destroyed || !fullState || fullState.winner !== null) return;
+        if (fullState.pending?.type !== 'ROLL_DICE' || fullState.pending.player !== roller || fullState.pending.cardUid !== uidRef) return;
+        const res = await processHostTagAction(transport, code, fullState, { type: 'ROLL_DICE', player: roller }, seatsMap, seq + 1);
+        if (res.ok) { fullState = res.state; seq = res.seq; scheduleHostDiceTimeout(); }
+      }).catch(() => {});
+    }, 10500);
+  };
 
   const parseViewPayload = (v) => {
     if (!v || !v.stateJson) return null;
@@ -91,7 +109,7 @@ export function createTagOnlineSession({
           const senderSeat = Object.values(seatsMap).find((s) => s && s.uid === item.senderUid)?.seat;
           if (senderSeat === undefined || act.player !== senderSeat) return;
           const res = await processHostTagAction(transport, code, fullState, act, seatsMap, seq + 1);
-          if (res.ok) { fullState = res.state; seq = res.seq; }
+          if (res.ok) { fullState = res.state; seq = res.seq; scheduleHostDiceTimeout(); }
         }).catch((e) => { if (!destroyed) onError(formatFirebaseError(e)); });
       }
     }, (e) => { if (!destroyed) onError(formatFirebaseError(e)); }));
@@ -119,7 +137,7 @@ export function createTagOnlineSession({
         hostBusy = hostBusy.then(async () => {
           if (destroyed || !fullState) return;
           const res = await processHostTagAction(transport, code, fullState, action, seatsMap, seq + 1);
-          if (res.ok) { fullState = res.state; seq = res.seq; }
+          if (res.ok) { fullState = res.state; seq = res.seq; scheduleHostDiceTimeout(); }
         }).catch((e) => { if (!destroyed) onError(formatFirebaseError(e)); });
         return hostBusy;
       }
@@ -135,7 +153,7 @@ export function createTagOnlineSession({
       hostBusy = hostBusy.then(async () => {
         if (destroyed || !fullState || fullState.winner !== null) return null;
         const res = await stepHostTagAi(transport, code, fullState, aiDifficulty, null, seatsMap, seq + 1);
-        if (res?.ok) { fullState = res.state; seq = res.seq; }
+        if (res?.ok) { fullState = res.state; seq = res.seq; scheduleHostDiceTimeout(); }
         return res;
       }).catch((e) => { if (!destroyed) onError(formatFirebaseError(e)); return null; });
       return hostBusy;
@@ -153,6 +171,7 @@ export function createTagOnlineSession({
     },
     destroy() {
       destroyed = true;
+      clearDiceAutoTimer();
       for (const u of unsubs) u?.();
       unsubs = [];
     }

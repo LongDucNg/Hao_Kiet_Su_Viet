@@ -54,10 +54,25 @@ export async function createOnlineHostSession({
   let viewSeq = 0;
   let started = false;
   let actionCounter = 0;
-  let unsubMeta = null;
-  let unsubActions = null;
-  let actionQueue = Promise.resolve();
-  let destroyed = false;
+  let unsubMeta = null, unsubActions = null, diceAutoTimer = null, actionQueue = Promise.resolve(), destroyed = false;
+  const clearDiceAutoTimer = () => { if (diceAutoTimer !== null) { clearTimeout(diceAutoTimer); diceAutoTimer = null; } };
+  const scheduleHostDiceTimeout = () => {
+    clearDiceAutoTimer();
+    if (destroyed || !engineState || engineState.winner !== null || engineState.pending?.type !== 'ROLL_DICE') return;
+    const roller = engineState.pending.player, uidRef = engineState.pending.cardUid;
+    diceAutoTimer = setTimeout(() => {
+      diceAutoTimer = null;
+      actionQueue = actionQueue.then(async () => {
+        if (destroyed || !engineState || engineState.winner !== null || engineState.pending?.type !== 'ROLL_DICE' || engineState.pending.player !== roller || engineState.pending.cardUid !== uidRef) return;
+        const act = { type: 'ROLL_DICE', player: roller };
+        if (!validateAction(engineState, act).valid) return;
+        const { nextState, events } = dispatch(engineState, act);
+        engineState = nextState; fullEventHistory = fullEventHistory.concat(events).slice(-MAX_RECENT_EVENTS);
+        await publishViews(events);
+        if (engineState.winner !== null) await transport.update(`${basePath}/meta`, { status: 'finished', updatedAt: nowFn() });
+      }).catch(() => {});
+    }, 10500);
+  };
 
   if (meta) {
     const check = validateJoinRoom(meta, hostUid, nowFn());
@@ -129,6 +144,7 @@ export async function createOnlineHostSession({
 
     await Promise.all(writes);
     onViewUpdate(hostView);
+    scheduleHostDiceTimeout();
   }
 
   async function tryStartGame(nextMeta) {
@@ -222,7 +238,7 @@ export async function createOnlineHostSession({
       const id = makeActionId(hostUid, ++actionCounter);
       await transport.set(`${basePath}/actions/${id}`, { actionId: id, senderUid: hostUid, actionJson: packJson({ ...action, player: 0 }), createdAt: nowFn() });
     },
-    destroy() { destroyed = true; unsubMeta?.(); unsubActions?.(); }
+    destroy() { destroyed = true; clearDiceAutoTimer(); unsubMeta?.(); unsubActions?.(); }
   };
 }
 

@@ -218,6 +218,7 @@ export function getSpellTrapLegalActions(state, playerIndex) {
     if (p.type === 'SELECT_SEARCH') return p.cardUids.map((cardUid) => ({ type: 'SELECT_SEARCH', player: playerIndex, cardUid }));
     if (p.type === 'SELECT_EFFECT_DISCARD') return state.players[playerIndex].hand.filter((c) => !p.excludeExodia || !getCardDef(c.id)?.exodiaPiece).map((c) => ({ type: 'SELECT_EFFECT_DISCARD', player: playerIndex, cardUid: c.uid }));
     if (p.type === 'ORDER_TOP_DECK') return getExodiaPendingActions(state, playerIndex);
+    if (p.type === 'ROLL_DICE') return [{ type: 'ROLL_DICE', player: playerIndex }];
     if (p.type === 'SELECT_HAND_SUMMON') {
       const list = p.cardUids.map((cardUid) => ({ type: 'SELECT_HAND_SUMMON', player: playerIndex, cardUid }));
       return p.optional ? [...list, { type: 'SKIP_PENDING', player: playerIndex }] : list;

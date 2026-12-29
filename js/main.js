@@ -17,6 +17,7 @@ import { bindDuelGlobalEvents, bindMobileArenaScaling, collectDuelUiRefs, render
 import { animateScreenEnter, initGlobalMotion } from './ui/motion.js';
 import { applyArenaThemeToEl, renderCardDetail, setActiveSleeveTheme } from './ui/cardview.js';
 import { createAnimationQueue, nextAnimSpeed } from './ui/animationQueue.js';
+import { isDiceOverlayActive, syncDicePendingOverlay } from './ui/dice_roller.js';
 import { bindAudioControls, createAudioController } from './ui/audio.js';
 import { buildCardMenuActions, closeCardActionMenu, openCardActionMenu } from './ui/card_menu.js';
 import { openSettingsDialog, renderChatDrawer, renderPostDuelModal, renderSurrenderModal } from './ui/chat_panel.js';
@@ -83,7 +84,7 @@ function syncUtilityRail() { const { st, seat } = getDuelContext(); renderRightU
 function startClockTicker() {
   if (clockTimer !== null) return;
   clockTimer = setInterval(() => {
-    if (currentScreen !== 'duel' || animQueue.isBusy()) return;
+    if (currentScreen !== 'duel' || animQueue.isBusy() || isDiceOverlayActive()) return;
     const { isOnline, st } = getDuelContext(); if (!st || st.winner !== null) return;
     const actor = st.pending?.player ?? st.active, ticked = tickTurnClock(turnClock, actor, 1);
     turnClock = ticked.clock; updateClockDisplay(ui, turnClock, actor, true);
@@ -208,15 +209,16 @@ function renderDuel(recentEvents = []) {
   renderRightUtilityRail(ui, { chainOn: isChainToggleOn(viewState, viewer), unreadChat, chatOpen, logOpen, animSpeed: profile.animSpeed || 1, animBusy: animQueue.isBusy(), canSurrender: viewState.winner === null });
   updateInspector(viewState, viewer, selectedCardUid, selectedHidden, searchCardMap); renderChatPanel();
   const playDone = recentEvents.length > 0 ? (audio.playEventsAudio(recentEvents, viewer), animQueue.enqueue(recentEvents, viewer)) : Promise.resolve();
+  playDone.catch(() => {}).then(() => { if (currentScreen !== 'duel') return; const ctx = getDuelContext(), cur = ctx.isOnline ? ctx.ov?.state : (gameState ? maskStateForPlayer(gameState, viewer) : null); const who = cur?.pending?.player === viewer ? tr('Bạn', 'You') : (isAi && getOpponentDisplay(currentOpponent)?.name) || tr('Đối thủ', 'Opponent'); syncDicePendingOverlay(cur, viewer, { rollerLabel: who, canInteract: !isAiTurn, onTriggerRoll: () => dispatchAction({ type: 'ROLL_DICE', player: viewer }) }); });
   if (isAiTurn && !aiThinking) {
     aiThinking = true; const token = ++aiTurnToken, live = () => token === aiTurnToken && currentScreen === 'duel' && gameState && gameState.winner === null;
     playDone.catch(() => {}).then(() => {
       if (!live()) { aiThinking = false; return; }
       if (!duelAi) duelAi = createDuelAI(currentOpponent.difficulty);
-      const t0 = Date.now();
+      const t0 = Date.now(), minWait = gameState.pending?.type === 'ROLL_DICE' ? 320 : AI_THINK_MS;
       aiWorker.chooseActionAsync(duelAi, gameState, 1, { timeoutMs: 2000 }).catch(() => null).then((act) => {
         if (!live()) { aiThinking = false; return; }
-        aiTimer = setTimeout(() => { aiTimer = null; aiThinking = false; if (!live()) return; const finalAct = act && validateAction(gameState, act).valid ? act : getLegalActions(gameState, 1).find((a) => a.type !== 'SURRENDER' && a.type !== 'CANCEL_PENDING') || null; if (finalAct) dispatchAction(finalAct); }, Math.max(0, AI_THINK_MS - (Date.now() - t0)));
+        aiTimer = setTimeout(() => { aiTimer = null; aiThinking = false; if (!live()) return; const finalAct = act && validateAction(gameState, act).valid ? act : getLegalActions(gameState, 1).find((a) => a.type !== 'SURRENDER' && a.type !== 'CANCEL_PENDING') || null; if (finalAct) dispatchAction(finalAct); }, Math.max(0, minWait - (Date.now() - t0)));
       });
     });
   } else if (!isAiTurn && (aiTimer !== null || aiThinking)) { if (aiTimer !== null) { clearTimeout(aiTimer); aiTimer = null; } aiThinking = false; aiTurnToken += 1; aiWorker.cancel(); }
@@ -242,10 +244,7 @@ function openZoneModal(zone) {
   const titles = { extra: tr('Bộ bài Phụ của bạn (Dung hợp)', 'Your Extra Deck (Fusion)'), oppExtra: tr('Bộ bài Phụ của đối thủ', 'Opponent Extra Deck'), oppGrave: tr('Mộ bài của đối thủ', 'Opponent Graveyard'), grave: tr('Mộ bài của bạn', 'Your Graveyard') };
   renderZoneModal(ui.zoneModal, titles[zone] || titles.grave, cards, { onInspect: (uid) => { selectedHidden = false; selectedCardUid = uid; updateInspector(vs, seat, uid, false, searchMap); } });
 }
-const renderChatPanel = () => renderChatDrawer(ui.chatDrawer, { open: chatOpen, messages: chatMessages, onlineMode: duelMode === 'online' }, {
-  onClose: () => { chatOpen = false; renderChatPanel(); syncUtilityRail(); },
-  onSend: (text) => { if (duelMode === 'online' && online.getSession()) online.sendChat(text); else { chatMessages.push({ sender: tr('Bạn', 'You'), text, isSelf: true }); renderChatPanel(); } }
-});
+const renderChatPanel = () => renderChatDrawer(ui.chatDrawer, { open: chatOpen, messages: chatMessages, onlineMode: duelMode === 'online' }, { onClose: () => { chatOpen = false; renderChatPanel(); syncUtilityRail(); }, onSend: (text) => { if (duelMode === 'online' && online.getSession()) online.sendChat(text); else { chatMessages.push({ sender: tr('Bạn', 'You'), text, isSelf: true }); renderChatPanel(); } } });
 function handleToggleLang() {
   profile = saveLanguageSetting(profile, toggleLang()); applyStaticDomLang();
   if (currentScreen === 'menu') { renderMenuContent(); online.refreshIfOpen(); authFlow.refreshIfOpen(); }
@@ -257,10 +256,7 @@ function handleToggleLang() {
 }
 const openSurrenderConfirm = () => renderSurrenderModal(ui.zoneModal, { onConfirm: () => dispatchAction({ type: 'SURRENDER', player: getDuelContext().seat }) });
 const replayCurrentDuel = () => (duelMode === 'online' ? (online.close(true), openMenu(), online.openLobby({}, true)) : startCoinFlow(duelMode, currentOpponent, false));
-const openPostDuelChoice = (vs, viewer, isOnline) => renderPostDuelModal(ui.zoneModal, { winner: vs.winner, viewer, reason: vs.winReason, isOnline }, {
-  onNewDuel: () => (isOnline ? replayCurrentDuel() : (isAiDuelActive() ? startCoinFlow('ai', currentOpponent, false) : launchDuel(0, START_HAND))),
-  onBackMenu: () => { if (isOnline) online.close(true); openMenu(); }
-});
+const openPostDuelChoice = (vs, viewer, isOnline) => renderPostDuelModal(ui.zoneModal, { winner: vs.winner, viewer, reason: vs.winReason, isOnline }, { onNewDuel: () => (isOnline ? replayCurrentDuel() : (isAiDuelActive() ? startCoinFlow('ai', currentOpponent, false) : launchDuel(0, START_HAND))), onBackMenu: () => { if (isOnline) online.close(true); openMenu(); } });
 applyStaticDomLang();
 bindDuelGlobalEvents(ui, {
   onToggleLang: handleToggleLang, onBackMenu: openMenu, onOpenZone: openZoneModal, onOpenSurrender: openSurrenderConfirm,

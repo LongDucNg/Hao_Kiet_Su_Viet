@@ -123,14 +123,17 @@ export function registerBattleCityMechanicsTests(test, assert) {
     const trap = createCardInstance('xuc_xac_doat_menh', 1, 'opp_skull'); trap.faceUp = false; trap.setTurn = 0;
     st.players[1].spells[0] = trap;
     const gdUid = st.players[0].hand.find((c) => c.id === 'xuc_xac_may_man').uid;
-    // Kích hoạt Xúc Xắc May Mắn: Jinzo đang ngửa -> đối thủ KHÔNG được mở Bẫy phản ứng!
+    // Kích hoạt Xúc Xắc May Mắn: Jinzo đang ngửa -> đối thủ KHÔNG được mở Bẫy phản ứng, vào thẳng chờ tung xúc xắc!
     const r1 = applyAction(st, { type: 'ACTIVATE_EFFECT', player: 0, cardUid: gdUid, zone: 'hand', slot: 0, effectIndex: 0 });
-    assert.equal(r1.state.pending, null, 'Jinzo ngửa trên sân phải khóa hoàn toàn Bẫy đối thủ');
-    const rollEv1 = r1.events.find((e) => e.type === 'DICE_ROLLED');
+    assert.equal(r1.state.pending?.type, 'ROLL_DICE', 'Jinzo ngửa khóa Bẫy đối thủ và mở cửa sổ tung xúc xắc tương tác');
+    const r1Roll = applyAction(r1.state, { type: 'ROLL_DICE', player: 0 });
+    assert.equal(r1Roll.state.pending, null, 'Tung xúc xắc xong giải quyết sạch chuỗi');
+    const rollEv1 = r1Roll.events.find((e) => e.type === 'DICE_ROLLED');
     assert.ok(rollEv1 && rollEv1.roll >= 1 && rollEv1.roll <= 6);
     // Tất định cùng seed -> cùng kết quả xúc xắc!
     const r2 = applyAction(st, { type: 'ACTIVATE_EFFECT', player: 0, cardUid: gdUid, zone: 'hand', slot: 0, effectIndex: 0 });
-    assert.equal(r2.events.find((e) => e.type === 'DICE_ROLLED').roll, rollEv1.roll, 'RNG xúc xắc phải tất định theo seed');
+    const r2Roll = applyAction(r2.state, { type: 'ROLL_DICE', player: 0 });
+    assert.equal(r2Roll.events.find((e) => e.type === 'DICE_ROLLED').roll, rollEv1.roll, 'RNG xúc xắc phải tất định theo seed');
 
     // Ông Bụt Thời Gian (Time Wizard): kiểm tra cả HEADS (tiến hóa Rồng Con -> Thiên Niên Long) và TAILS
     let sawHeads = false, sawTails = false;
