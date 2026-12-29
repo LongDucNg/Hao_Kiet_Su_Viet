@@ -1,6 +1,7 @@
 // Lưu trữ localStorage: tự động lưu ván đấu, thưởng BO3 (3/5/7/9 lá theo độ khó), chống trao trùng & thống kê 4 tầng
 
 import { CARDS, getCardDef, resolveCardId } from './data/cards.js';
+import { DEFAULT_ARENA_ID, DEFAULT_SLEEVE_ID, isValidArenaId, isValidSleeveId } from './data/cosmetics.js';
 import { DECK_LIMITS, STARTER_DECK } from './data/decks.js';
 import { cloneDeck, migrateDeckLegacyCards } from './data/deck_tools.js';
 import { DIFFICULTIES, OPPONENTS_BY_ID, normalizeDifficulty } from './data/opponents.js';
@@ -137,8 +138,8 @@ function normalizeProfile(raw) {
     animSpeed: Number(raw.animSpeed) === 2 ? 2 : 1,
     chainToggle: raw.chainToggle === 'OFF' ? 'OFF' : 'ON',
     skipDuelistTalk: Boolean(raw.skipDuelistTalk),
-    arenaTheme: ['crimson', 'bach_dang', 'thang_long', 'lam_son'].includes(raw.arenaTheme) ? raw.arenaTheme : 'crimson',
-    sleeveTheme: ['trong_dong', 'long_phung', 'ngoc_bich', 'tu_kim'].includes(raw.sleeveTheme) ? raw.sleeveTheme : 'trong_dong',
+    arenaTheme: isValidArenaId(raw.arenaTheme) ? raw.arenaTheme : DEFAULT_ARENA_ID,
+    sleeveTheme: isValidSleeveId(raw.sleeveTheme) ? raw.sleeveTheme : DEFAULT_SLEEVE_ID,
     tutorialCompleted: Boolean(raw.tutorialCompleted),
     grantedMatchIds: Array.isArray(raw.grantedMatchIds) ? raw.grantedMatchIds.filter((x) => typeof x === 'string').slice(-30) : [],
     ...(migrationNotice ? { migrationNotice } : {})
@@ -245,8 +246,8 @@ export function saveUiPreferences(profile, patch = {}, store = null) {
   if ('animSpeed' in patch) next.animSpeed = Number(patch.animSpeed) === 2 ? 2 : 1;
   if ('chainToggle' in patch) next.chainToggle = patch.chainToggle === 'OFF' ? 'OFF' : 'ON';
   if ('skipDuelistTalk' in patch) next.skipDuelistTalk = Boolean(patch.skipDuelistTalk);
-  if ('arenaTheme' in patch && ['crimson', 'bach_dang', 'thang_long', 'lam_son'].includes(patch.arenaTheme)) next.arenaTheme = patch.arenaTheme;
-  if ('sleeveTheme' in patch && ['trong_dong', 'long_phung', 'ngoc_bich', 'tu_kim'].includes(patch.sleeveTheme)) next.sleeveTheme = patch.sleeveTheme;
+  if ('arenaTheme' in patch && isValidArenaId(patch.arenaTheme)) next.arenaTheme = patch.arenaTheme;
+  if ('sleeveTheme' in patch && isValidSleeveId(patch.sleeveTheme)) next.sleeveTheme = patch.sleeveTheme;
   saveProfile(next, store);
   return next;
 }

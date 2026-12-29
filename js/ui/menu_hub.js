@@ -1,25 +1,13 @@
 // Màn hình mở đầu & các nhánh menu chính kiểu Power of Chaos (Single · Online · Card List · Store · Options)
 
+import { ARENA_ITEMS, SLEEVE_ITEMS } from '../data/cosmetics.js';
 import { OPPONENTS } from '../data/opponents.js';
 import { getOpponentLine } from '../data/lines.js';
 import { getLangToggleLabel, getOpponentDisplay, tr } from '../i18n.js';
 import { createCardBackSvg, escapeHtml } from './cardview.js';
 import { renderCardListView, renderOptionsView } from './menu_screens.js';
 import { SHOW_FX_PREVIEW, cleanupDivinePreview, renderDivinePreviewView } from './divine_preview.js';
-
-export const ARENA_ITEMS = [
-  { id: 'crimson', vi: 'Gấm Đỏ Đông Sơn', en: 'Đông Sơn Crimson', descVi: 'Thảm gấm đỏ son viền vàng kim cổ điển Hoàng Triều.', descEn: 'Classic imperial vermilion brocade with gold trim.', sw: 'linear-gradient(135deg,#7a1414,#2d0507)' },
-  { id: 'bach_dang', vi: 'Bạch Đằng Giang', en: 'Bạch Đằng River', descVi: 'Sắc xanh ngọc sóng nước Bạch Đằng viền đồng cổ.', descEn: 'Deep jade naval waters framed in antique bronze.', sw: 'linear-gradient(135deg,#124a46,#071c1e)' },
-  { id: 'thang_long', vi: 'Hoàng Thành Thăng Long', en: 'Thăng Long Citadel', descVi: 'Đá hắc diện cung đình ánh vàng rồng chầu.', descEn: 'Royal obsidian palace stone gilded in imperial gold.', sw: 'linear-gradient(135deg,#3a2c14,#140f08)' },
-  { id: 'lam_son', vi: 'Lửa Trại Lam Sơn', en: 'Lam Sơn War Forge', descVi: 'Ánh lửa rừng núi Lam Sơn rực cháy khí thế khởi nghĩa.', descEn: 'Blazing crimson-amber war embers of Lam Sơn.', sw: 'linear-gradient(135deg,#7c240c,#260805)' }
-];
-
-export const SLEEVE_ITEMS = [
-  { id: 'trong_dong', vi: 'Trống Đồng Đông Sơn', en: 'Đông Sơn Bronze Drum', descVi: 'Họa tiết mặt Trống Đồng Ngọc Lũ ánh vàng 24K trên nền đỏ son.', descEn: '24K gold Đông Sơn Sun Drum over crimson lacquer.' },
-  { id: 'long_phung', vi: 'Long Phụng Hoàng Triều', en: 'Imperial Dragon & Phoenix', descVi: 'Gấm thêu Song Long – Phụng Hoàng & Hạc Tiên cung đình.', descEn: 'Royal crimson silk embroidered with Dragon, Phoenix & Cranes.' },
-  { id: 'ngoc_bich', vi: 'Ngọc Bích Thủy Quân', en: 'Jade Naval Crest', descVi: 'Lụa ngọc bích thủy sư Bạch Đằng khắc Trống Đồng ánh ngọc.', descEn: 'Emerald naval silk embossed with the Đông Sơn Drum.' },
-  { id: 'tu_kim', vi: 'Tử Kim Hoàng Gia', en: 'Royal Amethyst Gold', descVi: 'Sắc tím hoàng gia quý phái kết hợp Trống Đồng ánh kim.', descEn: 'Regal amethyst silk crowned with gilded bronze drum.' }
-];
+export { ARENA_ITEMS, SLEEVE_ITEMS };
 
 let currentHubView = 'home';
 let soundPopupOpen = false;
@@ -98,14 +86,18 @@ function renderStoreShowcase(host, kind, state, handlers) {
   const isArena = kind === 'arenas';
   const items = isArena ? ARENA_ITEMS : SLEEVE_ITEMS;
   const activeId = isArena ? (state.arenaTheme || 'crimson') : (state.sleeveTheme || 'trong_dong');
+  const prevScroll = host.querySelector?.('.store-grid')?.scrollTop || 0;
   const tiles = items.map((it) => {
     const equipped = it.id === activeId;
+    const label = tr(it.vi, it.en);
     const preview = isArena
-      ? `<div class="store-arena-prev" style="background:${it.sw}"><span class="store-arena-grid"></span></div>`
+      ? (it.img
+        ? `<div class="store-arena-prev has-img" style="border-color:${it.border || 'var(--gold)'}"><img src="${it.img}" alt="${escapeHtml(label)}" loading="lazy"></div>`
+        : `<div class="store-arena-prev" style="background:${it.sw}"><span class="store-arena-grid"></span></div>`)
       : `<div class="store-sleeve-prev">${createCardBackSvg('self', 'store-sleeve-svg', it.id)}</div>`;
     return `<article class="store-tile imperial-panel${equipped ? ' equipped' : ''}">
       ${preview}
-      <h3>${escapeHtml(tr(it.vi, it.en))}</h3>
+      <h3>${escapeHtml(label)}</h3>
       <p class="muted small">${escapeHtml(tr(it.descVi, it.descEn))}</p>
       <button type="button" class="btn ${equipped ? 'btn-gold' : 'btn-bronze'}" data-equip="${it.id}"${equipped ? ' disabled' : ''}>${equipped ? tr('✓ Đang trang bị', '✓ Equipped') : tr('Trang bị ngay', 'Equip')}</button>
     </article>`;
@@ -113,10 +105,12 @@ function renderStoreShowcase(host, kind, state, handlers) {
 
   host.innerHTML = `
     <div class="hub-subpanel">
-      <h2 class="hub-sub-title">◆ ${isArena ? tr('CỬA HÀNG · SÂN ĐẤU', 'STORE · ARENAS') : tr('CỬA HÀNG · LƯNG BÀI', 'STORE · SLEEVES')} ◆</h2>
+      <h2 class="hub-sub-title">◆ ${isArena ? tr(`CỬA HÀNG · SÂN ĐẤU (${items.length})`, `STORE · ARENAS (${items.length})`) : tr(`CỬA HÀNG · LƯNG BÀI (${items.length})`, `STORE · SLEEVES (${items.length})`)} ◆</h2>
       <div class="store-grid">${tiles}</div>
       <div class="hub-sub-foot"><button type="button" class="hub-back-btn" data-hub-act="nav:store">${tr('QUAY LẠI', 'BACK')}</button></div>
     </div>`;
+  const grid = host.querySelector?.('.store-grid');
+  if (grid && prevScroll > 0) grid.scrollTop = prevScroll;
   host.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
     handlers.onPrefChange?.(isArena ? { arenaTheme: b.dataset.equip } : { sleeveTheme: b.dataset.equip });
   }));

@@ -32,6 +32,7 @@ import { registerStageACardsTests } from './stage_a_cards.test.js';
 import { registerStageAAll185Tests } from './stage_a_all185.test.js';
 import { registerStageAMatrix185Tests } from './stage_a_matrix_185.test.js';
 import { registerStageBAiTests } from './stage_b_ai.test.js';
+import { registerCosmeticsTests } from './cosmetics.test.js';
 
 const tests = [];
 
@@ -89,6 +90,7 @@ registerStageACardsTests(test, assert);
 registerStageAAll185Tests(test, assert);
 registerStageAMatrix185Tests(test, assert);
 registerStageBAiTests(test, assert);
+registerCosmeticsTests(test, assert);
 
 export async function runAllTests() {
   const results = [];

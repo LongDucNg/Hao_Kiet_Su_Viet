@@ -1,5 +1,6 @@
 // Mỹ thuật lá bài Hào Kiệt Sử Việt: tranh minh họa Đông Sơn theo Ngũ Hành/Tộc, khung TCG & lưng bài
 
+import { DEFAULT_SLEEVE_ID, getArenaById, getSleeveById, isValidSleeveId } from '../data/cosmetics.js';
 import { getLang, tr } from '../i18n.js';
 import { getElementKey, renderFullTcgCardHtml, renderMiniTcgCardHtml } from './card_frame.js';
 
@@ -10,7 +11,26 @@ const CUSTOM_CARD_ART_IDS = new Set();
 const missingArtPaths = new Set();
 
 export function setActiveSleeveTheme(id) {
-  activeSleeveTheme = ['trong_dong', 'long_phung', 'ngoc_bich', 'tu_kim'].includes(id) ? id : 'trong_dong';
+  activeSleeveTheme = isValidSleeveId(id) ? id : DEFAULT_SLEEVE_ID;
+}
+
+export function applyArenaThemeToEl(el, arenaId) {
+  if (!el) return;
+  const arena = getArenaById(arenaId);
+  if (el.dataset) {
+    el.dataset.arena = arena.id;
+    el.dataset.arenaImg = arena.img ? '1' : '0';
+  }
+  if (!el.style?.setProperty) return;
+  if (arena.img) {
+    let url = arena.img;
+    try { if (typeof document !== 'undefined' && document.baseURI) url = new URL(arena.img, document.baseURI).href; } catch { /* fallback */ }
+    el.style.setProperty('--arena-img', `url("${url}")`);
+    el.style.setProperty('--arena-border', arena.border || '#cfa144');
+  } else {
+    el.style.removeProperty('--arena-img');
+    el.style.removeProperty('--arena-border');
+  }
 }
 
 export function escapeHtml(value) {
@@ -153,14 +173,16 @@ export function createCardBackSvg(theme = 'self', cls = 'stack-back-svg', sleeve
   const isOpp = theme === 'opp';
   const sleeve = isExtra ? 'tu_kim' : isOpp ? 'opp_default' : (sleeveOverride || activeSleeveTheme);
   const gid = `cb-bg-${++svgGradientSeq}`;
-  if (sleeve === 'long_phung') {
-    const cid = `cb-lp-${++svgGradientSeq}`;
+  const sleeveDef = getSleeveById(sleeve);
+  if (sleeveDef?.img) {
+    const cid = `cb-img-${++svgGradientSeq}`;
+    const bdr = sleeveDef.border || '#f5d887';
     return `<svg class="${cls} imperial-back-${theme}" viewBox="0 0 100 140" preserveAspectRatio="none" role="img" aria-hidden="true">
-      <defs><clipPath id="${cid}"><rect x="4" y="4" width="92" height="132" rx="3.5" /></clipPath></defs>
-      <rect width="100" height="140" rx="5" fill="#2c0609" />
-      <g clip-path="url(#${cid})"><image href="./assets/card_back_imperial.jpg" x="3" y="3" width="94" height="134" preserveAspectRatio="xMidYMid slice" /></g>
-      <rect x="2.2" y="2.2" width="95.6" height="135.6" rx="4.5" fill="none" stroke="#f5d887" stroke-width="2.2" />
-      <rect x="5.5" y="5.5" width="89" height="129" rx="2.8" fill="none" stroke="#ffe8a8" stroke-width="0.9" stroke-opacity="0.72" />
+      <defs><clipPath id="${cid}"><rect x="3" y="3" width="94" height="134" rx="3.5" /></clipPath></defs>
+      <rect width="100" height="140" rx="5" fill="#1d0709" />
+      <g clip-path="url(#${cid})"><image href="${sleeveDef.img}" x="2.5" y="2.5" width="95" height="135" preserveAspectRatio="xMidYMid slice" /></g>
+      <rect x="2.2" y="2.2" width="95.6" height="135.6" rx="4.5" fill="none" stroke="${bdr}" stroke-width="2.2" />
+      <rect x="5.2" y="5.2" width="89.6" height="129.6" rx="2.8" fill="none" stroke="#ffe8a8" stroke-width="0.85" stroke-opacity="0.65" />
     </svg>`;
   }
   const palMap = {

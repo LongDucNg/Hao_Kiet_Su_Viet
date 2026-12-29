@@ -15,7 +15,7 @@ import { applyStaticDomLang, getDeckName, getOpponentDisplay, setLang, toggleLan
 import { renderBoard } from './ui/board.js';
 import { bindDuelGlobalEvents, bindMobileArenaScaling, collectDuelUiRefs, renderDuelTopStatus, renderRightUtilityRail, updateClockDisplay } from './ui/board_hud.js';
 import { animateScreenEnter, initGlobalMotion } from './ui/motion.js';
-import { renderCardDetail, setActiveSleeveTheme } from './ui/cardview.js';
+import { applyArenaThemeToEl, renderCardDetail, setActiveSleeveTheme } from './ui/cardview.js';
 import { createAnimationQueue, nextAnimSpeed } from './ui/animationQueue.js';
 import { bindAudioControls, createAudioController } from './ui/audio.js';
 import { buildCardMenuActions, closeCardActionMenu, openCardActionMenu } from './ui/card_menu.js';
@@ -33,7 +33,7 @@ const screens = { menu: $('screen-menu'), deck: $('screen-deck'), coin: $('scree
 const ui = collectDuelUiRefs();
 
 let profile = loadProfile(), currentScreen = 'menu', currentOpponent = null, duelMode = 'ai', gameState = null, recordedWinner = false, duelAi = null;
-const applyCosmetics = () => { document.body?.classList.toggle('reduce-motion', Boolean(profile.reduceMotion)); const a = profile.arenaTheme || 'crimson'; if (screens.duel?.dataset) screens.duel.dataset.arena = a; if (screens.tag?.dataset) screens.tag.dataset.arena = a; setActiveSleeveTheme(profile.sleeveTheme); };
+const applyCosmetics = () => { document.body?.classList.toggle('reduce-motion', Boolean(profile.reduceMotion)); applyArenaThemeToEl(screens.duel, profile.arenaTheme); applyArenaThemeToEl(screens.tag, profile.arenaTheme); setActiveSleeveTheme(profile.sleeveTheme); };
 setLang(profile.lang); applyCosmetics();
 const audio = createAudioController(profile.audio), aiWorker = createAiWorkerClient();
 let eventHistory = [], selectedCardUid = null, selectedHidden = false, selectedAttackerUid = null, matchState = null, lastRewards = [], lastMatchWinner = null, aiTimer = null, aiThinking = false, matchModalTimer = null, clockTimer = null;
