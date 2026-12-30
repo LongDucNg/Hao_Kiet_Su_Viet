@@ -183,8 +183,17 @@ export function registerBattleCityDivineTests(test, assert) {
     assert.equal(DIVINE_FX_IDS.length, 4);
     assert.equal(DIVINE_CARDS.every((c) => isDivineFxCard(c.id)), true);
     assert.equal(SHOW_FX_PREVIEW, true);
-    const fxRes = await playDivineSummonFx('tan_vien_son_thanh', {});
-    assert.equal(Boolean(fxRes?.headless || fxRes?.skipped), true, 'Chạy test headless phải bỏ qua VFX tức thì');
+    if (typeof document === 'undefined') {
+      const fxRes = await playDivineSummonFx('tan_vien_son_thanh', {});
+      assert.equal(Boolean(fxRes?.headless || fxRes?.skipped), true, 'Chạy test headless phải bỏ qua VFX tức thì');
+    } else {
+      const fxHost = document.createElement('div');
+      const fxPromise = playDivineSummonFx('tan_vien_son_thanh', { container: fxHost, reducedMotion: true, audioSettings: { muted: true } });
+      assert.ok(fxHost.querySelector('.divine-fx-overlay'), 'Trình duyệt phải dựng overlay VFX Thần Minh');
+      stopActiveDivineFx();
+      const fxRes = await fxPromise;
+      assert.equal(Boolean(fxRes?.cancelled || fxRes?.skipped), true, 'Dừng VFX chủ động phải dọn sạch overlay tức thì');
+    }
     stopActiveDivineFx();
     cleanupDivinePreview();
   });

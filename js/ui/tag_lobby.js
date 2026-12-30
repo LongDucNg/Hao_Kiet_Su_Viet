@@ -18,6 +18,7 @@ import { buildCardMenuActions, closeCardActionMenu, openCardActionMenu } from '.
 import { findTagCardIdForPopup, openDuplicateEquipPopup } from './duel_ux.js';
 import { openSettingsDialog, renderChatDrawer, renderPostDuelModal } from './chat_panel.js';
 import { notifyTagSurrenderEvents, openTagSurrenderFlow } from './tag_surrender_ui.js';
+import { appendTagHistory } from './tag_history.js';
 import { renderZoneModal } from './menu.js';
 import { collectTagUiRefs, renderTagDuelScreen, syncTagClockUi, syncTagSelectionDom, syncTagSpeedUi } from './tag_board.js';
 import { formatTagLiveAction, isTagViewerInControl } from './tag_slots.js';
@@ -35,7 +36,7 @@ export function createTagDuelController({
   let viewerSeat = 0, aiDifficulty = 'medium', aiTimer = null, aiToken = 0, clockTimer = null, postModalTimer = null;
   let selectedCardUid = null, selectedCardId = null, selectedHidden = false, selectedAttackerUid = null;
   let tagClock = createTurnClock({ playerCount: 4 }), lastClockTurn = 1, clockSyncTicks = 0, lastHandSeat = -1;
-  let chatOpen = false, unreadChat = 0, chatMessages = [], postShown = false, viewQueue = Promise.resolve(), viewGen = 0;
+  let chatOpen = false, unreadChat = 0, chatMessages = [], tagHistory = [], postShown = false, viewQueue = Promise.resolve(), viewGen = 0;
   let liveActionText = '', gravePickerMinimized = false, lastPendingSig = '';
 
   const getSpeed = () => getProfile?.()?.animSpeed || 1;
@@ -59,7 +60,7 @@ export function createTagDuelController({
     onBindOnline: async (transport, info, shouldRestore) => { bindOnlineSession(transport, info); if (shouldRestore) await onlineSession?.restoreHostState?.(); }
   });
 
-  const persistOfflineTag = (resumeOnBoot = true) => { if (onlineSession) return; if (!tagState || tagState.winner !== null) { clearActiveTagDuel(); return; } saveActiveTagDuel({ tagState, viewerSeat, aiDifficulty, lastOfflineOpts, tagClock, lastClockTurn, liveActionText, resumeOnBoot }); };
+  const persistOfflineTag = (resumeOnBoot = true) => { if (onlineSession) return; if (!tagState || tagState.winner !== null) { clearActiveTagDuel(); return; } saveActiveTagDuel({ tagState, viewerSeat, aiDifficulty, lastOfflineOpts, tagClock, lastClockTurn, liveActionText, tagHistory, resumeOnBoot }); };
   const stopTimers = () => { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } if (postModalTimer) { clearTimeout(postModalTimer); postModalTimer = null; } aiToken += 1; viewGen += 1; animQueue.clear(); closeCardActionMenu(cardActionMenuEl); };
   const closeOnline = () => { onlineSession?.destroy?.(); onlineSession = null; onlineView = null; };
   const leaveToMenu = () => { if (!onlineSession && tagState?.winner === null) setActiveTagDuelAutoResume(false); stopTimers(); closeOnline(); tagState = null; lobby.clearRoom(); chatOpen = false; chatDrawerEl?.classList.add('hidden'); onBackMenu?.(); };
@@ -148,6 +149,7 @@ export function createTagDuelController({
     const handSwitched = lastHandSeat !== -1 && curHandSeat !== lastHandSeat;
     lastHandSeat = curHandSeat;
     if (!myControl) closeCardActionMenu(cardActionMenuEl);
+    if (recentEvents.length > 0) tagHistory = appendTagHistory(tagHistory, recentEvents, view);
     if (recentEvents.length > 0 || !liveActionText) liveActionText = formatTagLiveAction(recentEvents, view);
     if (!selectedCardId) selectedCardId = view.players[viewerSeat]?.hand?.find((c) => !c.hidden)?.id || null;
     if (!myControl || (selectedAttackerUid && (view.phase !== 'BP' || !legal.some((a) => a.type === 'DECLARE_ATTACK' && a.attackerUid === selectedAttackerUid)))) selectedAttackerUid = null;
@@ -159,8 +161,9 @@ export function createTagDuelController({
       viewState: view, legalActions: legal, viewerSeat, selectedCardId, selectedCardUid, selectedHidden, selectedAttackerUid,
       animSpeed: getSpeed(), animBusy: animQueue.isBusy(), clock: tagClock, clockActive: true,
       chainOn: getChainOn(), unreadChat, chatOpen, roomTag: room?.roomId ? `${room.roomId}·${TAG_SEAT_LABELS[viewerSeat]}` : `2vs2·${TAG_SEAT_LABELS[viewerSeat]}`,
-      liveActionText, handSwitched
+      liveActionText, handSwitched, tagHistory
     }, {
+      onInspectHistoryCard: (cid) => { const d = getCardDef(cid); if (!d) return; selectedCardId = cid; selectedHidden = false; renderCardDetail(screenEl?.querySelector('#tag-card-detail'), d, {}); },
       onHoverCard: (uid) => { const cid = findTagCardIdForPopup(view, viewerSeat, uid); if (cid) renderCardDetail(screenEl?.querySelector('#tag-card-detail'), getCardDef(cid), {}); },
       onCardClick: (uid, anchorEl, cardId, isHid) => {
         selectedCardUid = uid; selectedHidden = isHid; if (!isHid && cardId) selectedCardId = cardId;
@@ -178,7 +181,7 @@ export function createTagDuelController({
       onToggleChat: () => { chatOpen = !chatOpen; if (chatOpen) unreadChat = 0; renderTagChat(); syncRail(); },
       onOpenSettings: openTagSettings, onOpenGravePicker: () => showGravePicker(getCurrentView(), getLegal(), null),
       onOpenSurrender: () => openTagSurrenderFlow(modalEl, view, viewerSeat, sendTagAction),
-      onOpenZone: openZone, onAction: sendTagAction
+      onOpenZone: openZone, onAction: sendTagAction, onDuplicateEquip: (info) => openDuplicateEquipPopup(modalEl, info)
     });
     syncMobileScale(); notifyTagSurrenderEvents(modalEl, recentEvents, view, viewerSeat);
 
@@ -233,13 +236,12 @@ export function createTagDuelController({
     });
   }
 
-  function enterOfflineMatch(state, events, { seat = 0, clock = null, clockTurn = 1, liveText = '' } = {}) {
+  function enterOfflineMatch(state, events, { seat = 0, clock = null, clockTurn = 1, liveText = '', history = [] } = {}) {
     tagState = state; viewerSeat = seat; tagClock = clock?.players?.length === 4 ? clock : createTurnClock({ playerCount: 4 });
-    lastClockTurn = clockTurn; liveActionText = liveText;
+    lastClockTurn = clockTurn; liveActionText = liveText; tagHistory = Array.isArray(history) ? history.slice(-70) : [];
     selectedCardUid = null; selectedCardId = null; selectedHidden = false; selectedAttackerUid = null; lastHandSeat = -1;
     chatMessages = []; unreadChat = 0; chatOpen = false; postShown = false;
-    persistOfflineTag(true); modalEl?.classList.add('hidden'); onShowTagScreen?.(); startClockLoop();
-    scheduleAiAfter(renderArena(events));
+    persistOfflineTag(true); modalEl?.classList.add('hidden'); onShowTagScreen?.(); startClockLoop(); scheduleAiAfter(renderArena(events));
   }
 
   function startOfflineTag({ difficulty = 'medium', startingPlayer = 0, deck = null } = {}) {
@@ -254,10 +256,8 @@ export function createTagDuelController({
 
   function resumeOfflineTag(saved) {
     if (!saved?.tagState || saved.tagState.winner !== null) return false;
-    stopTimers(); closeOnline(); setActiveDuelAutoResume(false);
-    aiDifficulty = saved.aiDifficulty || 'medium'; lastOfflineOpts = saved.lastOfflineOpts || { difficulty: aiDifficulty, startingPlayer: 0 };
-    enterOfflineMatch(saved.tagState, [], { seat: Number(saved.viewerSeat) || 0, clock: saved.tagClock, clockTurn: Number(saved.lastClockTurn) || saved.tagState.turn, liveText: saved.liveActionText || '' });
-    return true;
+    stopTimers(); closeOnline(); setActiveDuelAutoResume(false); aiDifficulty = saved.aiDifficulty || 'medium'; lastOfflineOpts = saved.lastOfflineOpts || { difficulty: aiDifficulty, startingPlayer: 0 };
+    enterOfflineMatch(saved.tagState, [], { seat: Number(saved.viewerSeat) || 0, clock: saved.tagClock, clockTurn: Number(saved.lastClockTurn) || saved.tagState.turn, liveText: saved.liveActionText || '', history: saved.tagHistory || [] }); return true;
   }
 
   function bindOnlineSession(transport, info) {
@@ -276,7 +276,7 @@ export function createTagDuelController({
         viewQueue = viewQueue.then(async () => {
           if (myGen !== viewGen) return;
           const first = !onlineView; onlineView = v; viewerSeat = v.seat;
-          if (first) { tagClock = createTurnClock({ playerCount: 4 }); lastClockTurn = v.state.turn; lastHandSeat = -1; liveActionText = ''; postShown = false; modalEl?.classList.add('hidden'); onShowTagScreen?.(); startClockLoop(); }
+          if (first) { tagClock = createTurnClock({ playerCount: 4 }); lastClockTurn = v.state.turn; lastHandSeat = -1; liveActionText = ''; tagHistory = []; postShown = false; modalEl?.classList.add('hidden'); onShowTagScreen?.(); startClockLoop(); }
           else if (v.state.turn !== lastClockTurn) { lastClockTurn = v.state.turn; tagClock = resetTurnTimer(tagClock, v.state.active); if (onlineSession?.role === 'host') onlineSession.syncHostClock(tagClock); }
           await renderArena(v.recentEvents || []);
           if (myGen === viewGen && onlineSession?.role === 'host') scheduleAiAfter(Promise.resolve());

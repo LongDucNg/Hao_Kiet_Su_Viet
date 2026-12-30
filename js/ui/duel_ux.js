@@ -4,7 +4,9 @@ import { getCardDef } from '../data/cards.js';
 import { getCardDisplay, getCardName, getCardTypeLabelL, tr } from '../i18n.js';
 import { TAG_SEAT_LABELS, teamOf } from '../engine/tag_state.js';
 import { attachCardArt, createDongSonEmblemSvg, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
+import { BOARD_PICKER_PENDING_TYPES, renderActionPickerPopup } from './action_picker.js';
 import { renderChainEffectPopup, renderTriggerEffectPopup } from './effect_popup.js';
+import { collectGraveTargetGroups } from './grave_picker.js';
 import { safeCardName } from './log.js';
 
 const ARENA_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -86,7 +88,7 @@ export function dedupeByCardId(items, getId) {
 export const TAG_CENTER_POPUP_TYPES = Object.freeze(new Set([
   'CONFIRM_TRIGGER', 'CHAIN_RESPONSE', 'SELECT_SEARCH', 'SELECT_FUSION_MONSTER',
   'SELECT_FUSION_MATERIAL', 'SELECT_RITUAL_MONSTER', 'SELECT_RITUAL_TRIBUTE',
-  'ORDER_TOP_DECK', 'SELECT_OPPONENT'
+  'ORDER_TOP_DECK', 'SELECT_OPPONENT', ...BOARD_PICKER_PENDING_TYPES
 ]));
 
 export function findTagCardIdForPopup(viewState, viewerSeat, uid) {
@@ -147,21 +149,23 @@ export function renderTagCenterPopup(overlayEl, viewState, legalActions, viewerS
   const showOverlay = () => { overlayEl.className = `prompt-panel prompt-mode-center${waitCls}`; };
 
   if (p.type === 'CONFIRM_TRIGGER') {
-    const acc = acts.find((a) => a.type === 'ACCEPT_TRIGGER') || null;
-    const dec = acts.find((a) => a.type === 'DECLINE_TRIGGER') || null;
+    const acc = acts.find((a) => a.type === 'ACCEPT_TRIGGER') || null, dec = acts.find((a) => a.type === 'DECLINE_TRIGGER') || null;
     if (!acc && !dec) { overlayEl.className = 'prompt-panel hidden'; return false; }
-    showOverlay();
-    renderTriggerEffectPopup(overlayEl, p.trigger, acc, dec, handlers);
-    return true;
+    showOverlay(); renderTriggerEffectPopup(overlayEl, p.trigger, acc, dec, handlers); return true;
   }
-
   if (p.type === 'CHAIN_RESPONSE') {
-    const chainActs = acts.filter((a) => a.type === 'ACTIVATE_EFFECT');
-    const passAct = acts.find((a) => a.type === 'PASS_CHAIN') || null;
+    const chainActs = acts.filter((a) => a.type === 'ACTIVATE_EFFECT'), passAct = acts.find((a) => a.type === 'PASS_CHAIN') || null;
     if (!passAct && chainActs.length === 0) { overlayEl.className = 'prompt-panel hidden'; return false; }
-    showOverlay();
-    renderChainEffectPopup(overlayEl, viewState, chainActs, passAct, viewerSeat, findTagCardIdForPopup, handlers, { is2v2: true });
-    return true;
+    showOverlay(); renderChainEffectPopup(overlayEl, viewState, chainActs, passAct, viewerSeat, findTagCardIdForPopup, handlers, { is2v2: true }); return true;
+  }
+  if (BOARD_PICKER_PENDING_TYPES.has(p.type)) {
+    if (p.type === 'SELECT_TARGET' && collectGraveTargetGroups(viewState, acts, viewerSeat, { is2v2: true }).totalTargets > 0) {
+      overlayEl.className = 'prompt-panel hidden'; return false;
+    }
+    if (renderActionPickerPopup(overlayEl, { viewState, legalActions: acts, viewer: viewerSeat, is2v2: true, handlers })) {
+      showOverlay(); return true;
+    }
+    overlayEl.className = 'prompt-panel hidden'; return false;
   }
 
   showOverlay();
@@ -182,17 +186,13 @@ export function renderTagCenterPopup(overlayEl, viewState, legalActions, viewerS
 
   if (p.type === 'SELECT_OPPONENT') {
     title.textContent = tr('Chọn đối thủ chịu tác động hiệu ứng', 'Choose Target Opponent');
-    const row = document.createElement('div');
-    row.className = 'pop-yesno-row';
+    const row = document.createElement('div'); row.className = 'pop-yesno-row';
     for (const act of acts.filter((a) => a.type === 'SELECT_OPPONENT')) {
       const opp = viewState.players?.[act.targetPlayer];
-      const lbl = `${TAG_SEAT_LABELS[act.targetPlayer]} · ${opp?.name || ''} (${opp?.lp ?? 0} LP)`;
-      row.appendChild(makePopupBtn(lbl, 'pop-brush-btn pop-yes', () => handlers.onAction?.(act)));
+      row.appendChild(makePopupBtn(`${TAG_SEAT_LABELS[act.targetPlayer]} · ${opp?.name || ''} (${opp?.lp ?? 0} LP)`, 'pop-brush-btn pop-yes', () => handlers.onAction?.(act)));
     }
-    inner.appendChild(row);
-    return true;
+    inner.appendChild(row); return true;
   }
-
   if (p.type === 'ORDER_TOP_DECK') {
     title.textContent = tr('Xếp thứ tự 2 lá đỉnh Bộ bài (lá #1 rút trước)', 'Reorder Top 2 Cards of Deck (#1 drawn first)');
     const grid = document.createElement('div'); grid.className = 'picker-grid';
@@ -202,12 +202,10 @@ export function renderTagCenterPopup(overlayEl, viewState, legalActions, viewerS
     });
     inner.appendChild(grid);
     const row = document.createElement('div'); row.className = 'pop-yesno-row';
-    const keep = acts.find((a) => a.type === 'ORDER_TOP_DECK' && a.order === 'keep');
-    const swap = acts.find((a) => a.type === 'ORDER_TOP_DECK' && a.order === 'swap');
+    const keep = acts.find((a) => a.type === 'ORDER_TOP_DECK' && a.order === 'keep'), swap = acts.find((a) => a.type === 'ORDER_TOP_DECK' && a.order === 'swap');
     if (keep) row.appendChild(makePopupBtn(tr('Giữ nguyên', 'Keep Order'), 'pop-brush-btn pop-yes', () => handlers.onAction?.(keep)));
     if (swap) row.appendChild(makePopupBtn(tr('Đổi chỗ 2 lá', 'Swap Top 2'), 'pop-brush-btn pop-no', () => handlers.onAction?.(swap)));
-    inner.appendChild(row);
-    inner.appendChild(previewBar);
+    inner.appendChild(row); inner.appendChild(previewBar);
     if (p.topCards?.[0]) showPrev(getCardDef(p.topCards[0].id), tr('Đỉnh #1', 'Top #1'));
     return true;
   }

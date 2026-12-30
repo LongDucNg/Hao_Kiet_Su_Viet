@@ -175,11 +175,12 @@ export function registerUxEquipPopupTests(test, assert) {
     const allyHead = describeChainPromptHeadline(chainView, 0, { is2v2: true });
     assert.ok(allyHead.headline.includes('1B'), '2vs2 Chain Pop-up phải gọi đúng ghế đồng đội 1B');
 
-    // Kiểm tra DOM Pop-up giữa màn hình + Pop-up cảnh báo trùng Trang bị + FLIP chuyển sân (với mock document tối giản)
-    const prevDoc = globalThis.document;
-    globalThis.document = { body: { classList: { contains: () => false } }, createElement: (t) => makeMockEl(t) };
+    // Kiểm tra DOM Pop-up giữa màn hình + Pop-up cảnh báo trùng Trang bị + FLIP chuyển sân (chạy cả trình duyệt thật lẫn Node.js)
+    const hasRealDoc = typeof document !== 'undefined';
+    const createEl = (t) => (hasRealDoc ? document.createElement(t) : makeMockEl(t));
+    if (!hasRealDoc) globalThis.document = { body: { classList: { contains: () => false } }, createElement: (t) => makeMockEl(t) };
     try {
-      const overlay = makeMockEl('section');
+      const overlay = createEl('section');
       let picked = null;
       const shown = renderTagCenterPopup(overlay, st, legal, 0, { onAction: (a) => { picked = a; } }, { animBusy: false });
       assert.equal(shown, true, 'renderTagCenterPopup phải mở Pop-up giữa màn hình cho CONFIRM_TRIGGER');
@@ -189,7 +190,7 @@ export function registerUxEquipPopupTests(test, assert) {
       assert.equal(picked?.type, 'ACCEPT_TRIGGER', 'Bấm CÓ trên Pop-up giữa màn hình phải gửi ACCEPT_TRIGGER');
 
       // Kiểm tra Pop-up cảnh báo trùng Thuận Thiên Kiếm & nút đóng
-      const modal = makeMockEl('div');
+      const modal = createEl('div');
       const opened = openDuplicateEquipPopup(modal, { equipId: 'thuan_thien_kiem', monsterId: 'le_loi', allEquipped: false });
       assert.equal(opened, true, 'openDuplicateEquipPopup phải mở modal cảnh báo');
       assert.equal(modal.classList.contains('hidden'), false);
@@ -223,7 +224,7 @@ export function registerUxEquipPopupTests(test, assert) {
       assert.equal(grouped.length, 3, '6 bản sao của 3 tên bài chỉ được gom thành 3 mục duy nhất');
       assert.deepEqual(grouped.map((g) => g.count), [3, 2, 1], 'Số bản sao mỗi tên phải đếm chính xác [3, 2, 1]');
 
-      const tagSearchOverlay = makeMockEl('section');
+      const tagSearchOverlay = createEl('section');
       const stSearch = cloneState(st);
       stSearch.pending = { type: 'SELECT_SEARCH', player: 0, cardUids: cands.map((c) => c.uid), candidates: cands };
       let chosen2v2 = null;
@@ -233,7 +234,7 @@ export function registerUxEquipPopupTests(test, assert) {
       tagGrid.children[1].children[1].click();
       assert.equal(chosen2v2?.cardUid, 'sr_3', 'Bấm chọn Kim Thần Tướng phải gửi đúng hành động SELECT_SEARCH');
 
-      const panel1v1 = makeMockEl('section');
+      const panel1v1 = createEl('section');
       const st1v1 = cloneState(createGame({ seed: 714, decks: [STARTER_DECK, STARTER_DECK], startingPlayer: 0, skipShuffle: true }).state);
       st1v1.pending = { type: 'SELECT_SEARCH', player: 0, cardUids: cands.map((c) => c.uid), candidates: cands };
       let chosen1v1 = null;
@@ -246,7 +247,7 @@ export function registerUxEquipPopupTests(test, assert) {
       grid1v1.children[0].children[1].click();
       assert.equal(chosen1v1?.cardUid, 'sr_0', '1vs1 bấm chọn Hỏa Thần Tướng phải gửi đúng hành động SELECT_SEARCH');
     } finally {
-      globalThis.document = prevDoc;
+      if (!hasRealDoc) delete globalThis.document;
     }
   });
 }

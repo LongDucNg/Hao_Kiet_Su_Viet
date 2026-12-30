@@ -3,10 +3,12 @@
 import { getCardDef } from '../data/cards.js';
 import { getCardName, getLocale, getPhaseLabel, tr } from '../i18n.js';
 import { formatClockSeconds, getDisplayClockSeconds } from '../engine/clock.js';
-import { getTagEffectiveStats, inspectTagSetCardUsability } from '../engine/tag_effects.js';
+import { getTagEffectiveStats } from '../engine/tag_effects.js';
 import { TAG_SEAT_LABELS, teamOf } from '../engine/tag_state.js';
 import { createCardBackSvg, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
 import { TAG_CENTER_POPUP_TYPES } from './duel_ux.js';
+
+const TAG_MODAL_PENDING_TYPES = Object.freeze(new Set(['ROLL_DICE', 'CHOOSE_COIN', 'SELECT_POSITION']));
 
 export function renderSeatHudCard(pl, { isActive, isViewer, isPartner, clockSlot, isClockRunning }) {
   const pct = Math.max(0, Math.min(100, (pl.lp / 8000) * 100));
@@ -89,64 +91,21 @@ export function renderTagSlotHtml(viewState, card, isOpp, zone, boardTeam, ctx) 
   return `<div class="spell-slot occupied" data-tag-uid="${escapeHtml(card.uid)}"><article class="${cls}" data-uid="${escapeHtml(card.uid)}">${chainBadge}${ownerBadge}<button type="button" class="field-card-select" data-tag-click="${escapeHtml(card.uid)}" ${def ? `data-card-id="${escapeHtml(card.id)}"` : ''} ${isHid ? 'data-hidden="1"' : ''}>${inner}</button></article></div>`;
 }
 
-export function buildTagPromptDock(viewState, legalActions, viewerSeat, selectedCardUid) {
-  const p = viewState.pending, myBoard = viewState.teams[teamOf(viewerSeat)];
-  const handledByCenter = Boolean(p && !p.waiting && TAG_CENTER_POPUP_TYPES.has(p.type));
-  const btns = handledByCenter
-    ? []
-    : legalActions.filter((a) => ['CANCEL_PENDING', 'SKIP_PENDING', 'CONTACT_FUSION', 'SELECT_POSITION', 'CANCEL_ATTACK'].includes(a.type) || (a.type === 'REPLAY_ATTACK' && a.targetUid === null));
-  const allActs = btns;
-
-  let bannerHtml = '';
-  if (p && !handledByCenter) {
-    const label = p.waiting ? tr('Đang chờ kỳ thủ khác quyết định...', 'Waiting for another player...')
-      : p.type === 'SELECT_TRIBUTE' ? tr(`Chọn ${p.required - (p.selectedUids?.length || 0)} Quái trên sân đội để Hiến tế.`, `Select ${p.required - (p.selectedUids?.length || 0)} monster(s) to Tribute.`)
-      : p.type === 'SELECT_COST_TRIBUTE' ? tr(`Chọn ${p.count - (p.selectedUids?.length || 0)} Quái trên sân đội để Hiến tế trả chi phí.`, `Select ${p.count - (p.selectedUids?.length || 0)} monster(s) to Tribute as cost.`)
-      : p.type === 'SELECT_COST_FIELD_GRAVE' ? tr('Chọn 1 lá bài khác trên sân đội gửi xuống Mộ trả chi phí.', 'Select 1 other card on field to send to GY as cost.')
-      : p.type === 'SELECT_OPP_TRIBUTE' ? tr(`Chọn ${p.required - (p.selectedUids?.length || 0)} Quái ĐỐI THỦ để Hiến tế.`, `Select ${p.required - (p.selectedUids?.length || 0)} OPPONENT monster(s) to Tribute.`)
-      : p.type === 'ROLL_DICE' ? tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!')
-      : p.type === 'CHOOSE_COIN' ? tr('Chọn Sấp hoặc Ngửa để tung đồng xu!', 'Call Heads or Tails to flip the coin!')
-      : p.type === 'BATTLE_REPLAY' ? tr('Đánh lại (Battle Replay): chọn mục tiêu mới hoặc Hủy.', 'Battle Replay: select new target or Cancel.')
-      : p.type === 'SELECT_TARGET' ? tr('Chọn mục tiêu phát sáng trên sân hoặc Mộ.', 'Select a highlighted target.')
-      : p.type === 'SELECT_POSITION' ? tr('Chọn thế Triệu hồi / Đổi thế:', 'Choose Battle Position:')
-      : p.type === 'DISCARD_HAND_LIMIT' || p.type === 'SELECT_COST_DISCARD' || p.type === 'SELECT_EFFECT_DISCARD' ? tr(`Chọn ${p.count || 1} lá trên tay để bỏ.`, `Discard ${p.count || 1} card(s) from hand.`)
-      : '';
-    if (label) bannerHtml = `<section class="banner warn">${escapeHtml(label)}</section>`;
-  }
-
-  let lockNote = '';
-  const selSet = myBoard.spells.find((s) => s && !s.faceUp && s.uid === selectedCardUid);
-  if (selSet && !legalActions.some((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === selSet.uid)) {
-    const chk = inspectTagSetCardUsability(viewState, viewerSeat, selSet, { inChain: p?.type === 'CHAIN_RESPONSE', ...(p?.context || {}) });
-    if (!chk.usable && chk.reason) lockNote = `<section class="banner">${escapeHtml(chk.reason)}</section>`;
-  }
-
+export function buildTagPromptDock(viewState, legalActions, viewerSeat) {
+  const p = viewState.pending;
+  const handledByCenter = Boolean(p && !p.waiting && (TAG_CENTER_POPUP_TYPES.has(p.type) || TAG_MODAL_PENDING_TYPES.has(p.type)));
+  const allActs = handledByCenter ? [] : legalActions.filter((a) => a.type === 'CONTACT_FUSION');
+  const bannerHtml = p?.waiting ? `<section class="banner warn">${escapeHtml(tr('Đang chờ kỳ thủ khác quyết định...', 'Waiting for another player...'))}</section>` : '';
   const fmt = (a) => {
-    if (a.type === 'ACTIVATE_EFFECT') { const c = myBoard.spells.find((s) => s && s.uid === a.cardUid) || myBoard.monsters.find((m) => m && m.uid === a.cardUid) || viewState.players[viewerSeat]?.hand?.find((h) => h && h.uid === a.cardUid); return `${tr('Phản đòn', 'Chain')}: ${c ? getCardName(getCardDef(c.id)) : tr('Lá bài', 'Card')}`; }
-    if (a.type === 'CONTACT_FUSION') { const ex = viewState.players[viewerSeat]?.extra?.find((e) => e.uid === a.fusionUid); return `${tr('Hợp thể Liên kết', 'Contact Fusion')}: ${ex ? getCardName(getCardDef(ex.id)) : 'Extra'}`; }
-    if (a.type === 'ACCEPT_TRIGGER') return tr('Kích hoạt hiệu ứng', 'Activate Effect');
-    if (a.type === 'DECLINE_TRIGGER') return tr('Không kích hoạt', 'Decline');
-    if (a.type === 'SELECT_RITUAL_MONSTER') { const c = p?.candidates?.find((x) => x.uid === a.monsterUid); return `${getCardName(getCardDef(c?.id))} (Lv${getCardDef(c?.id)?.level || 0})`; }
-    if (a.type === 'SELECT_RITUAL_TRIBUTE') { const c = p?.candidates?.find((x) => x.uid === a.tributeUid); return `${getCardName(getCardDef(c?.id))} (Lv${c?.level || 0})`; }
-    if (a.type === 'ORDER_TOP_DECK') return a.order === 'swap' ? tr('Đổi chỗ 2 lá đỉnh', 'Swap Top 2') : tr('Giữ nguyên thứ tự', 'Keep Order');
-    if (a.type === 'REPLAY_ATTACK') return `${tr('Đánh trực tiếp', 'Direct')} → ${TAG_SEAT_LABELS[a.targetPlayer]}`;
-    if (a.type === 'CANCEL_ATTACK') return tr('Hủy đòn đánh', 'Cancel Attack');
-    if (a.type === 'SELECT_OPPONENT') return `${TAG_SEAT_LABELS[a.targetPlayer]} (${viewState.players[a.targetPlayer]?.lp} LP)`;
-    if (a.type === 'SELECT_POSITION') return a.position === 'ATK' ? tr('Thế CÔNG', 'ATK') : a.position === 'DEF' ? tr('Thế THỦ', 'DEF') : tr('Úp THỦ', 'Set');
-    if (a.type === 'SELECT_FUSION_MONSTER') return getCardName(getCardDef(p?.candidates?.find((c) => c.uid === a.fusionUid)?.id));
-    if (a.type === 'SELECT_FUSION_MATERIAL') return getCardName(getCardDef(p?.candidates?.find((c) => c.uid === a.materialUid)?.id));
-    if (a.type === 'SELECT_SEARCH') return getCardName(getCardDef(p?.candidates?.find((c) => c.uid === a.cardUid)?.id));
-    if (a.type === 'PASS_CHAIN') return tr('Bỏ qua chuỗi', 'Pass Chain');
-    if (a.type === 'CANCEL_PENDING') return tr('Hủy', 'Cancel');
-    if (a.type === 'SKIP_PENDING') return tr('Bỏ qua', 'Skip');
-    return a.type;
+    const ex = viewState.players[viewerSeat]?.extra?.find((e) => e.uid === a.fusionUid);
+    return `${tr('Hợp thể Liên kết', 'Contact Fusion')}: ${ex ? getCardName(getCardDef(ex.id)) : 'Extra'}`;
   };
   const graveTgtCount = p?.type === 'SELECT_TARGET' && !p.waiting
     ? legalActions.filter((a) => a.type === 'SELECT_TARGET' && viewState.players.some((pl) => (pl.grave || []).some((c) => c.uid === a.targetUid))).length
     : 0;
   const graveBtnHtml = graveTgtCount > 0 ? `<button type="button" class="btn btn-gold quick-act-btn" data-tag-nav="open-grave-picker">${tr(`Chọn Mộ mục tiêu (${graveTgtCount})`, `Choose GY Target (${graveTgtCount})`)}</button>` : '';
-  const btnsHtml = (allActs.length || graveBtnHtml) ? `<div class="quick-action-bar">${graveBtnHtml}${allActs.map((a, i) => `<button type="button" class="btn ${a.type === 'ACTIVATE_EFFECT' || a.type === 'SELECT_OPPONENT' ? 'btn-gold' : 'btn-bronze'} quick-act-btn" data-tag-act="${i}">${escapeHtml(fmt(a))}</button>`).join('')}</div>` : '';
-  return { actions: allActs, html: bannerHtml + lockNote + btnsHtml };
+  const btnsHtml = (allActs.length || graveBtnHtml) ? `<div class="quick-action-bar">${graveBtnHtml}${allActs.map((a, i) => `<button type="button" class="btn btn-gold quick-act-btn" data-tag-act="${i}">${escapeHtml(fmt(a))}</button>`).join('')}</div>` : '';
+  return { actions: allActs, html: bannerHtml + btnsHtml };
 }
 
 export function isTagViewerInControl(viewState, legalActions, viewerSeat) {

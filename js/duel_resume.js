@@ -62,7 +62,8 @@ export function saveActiveTagDuel(payload, store = null) {
       tagState: payload.tagState, viewerSeat: Number(payload.viewerSeat) || 0,
       aiDifficulty: payload.aiDifficulty || 'medium', lastOfflineOpts: payload.lastOfflineOpts || { difficulty: 'medium', startingPlayer: 0 },
       tagClock: payload.tagClock || null, lastClockTurn: Number(payload.lastClockTurn) || 1,
-      liveActionText: payload.liveActionText || ''
+      liveActionText: payload.liveActionText || '',
+      tagHistory: Array.isArray(payload.tagHistory) ? payload.tagHistory.slice(-70) : []
     }));
     return true;
   } catch { return false; }

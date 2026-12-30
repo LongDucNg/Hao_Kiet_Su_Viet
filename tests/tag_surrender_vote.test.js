@@ -6,6 +6,7 @@ import { createTagGame, maskTagEventsForPlayer, maskTagStateForPlayer } from '..
 import { dispatchTag, validateTagAction } from '../js/engine/tag_actions.js';
 import { needsTeammateSurrenderVote } from '../js/engine/tag_surrender.js';
 import { notifyTagSurrenderEvents, openTagSurrenderFlow, renderTagSurrenderDock } from '../js/ui/tag_surrender_ui.js';
+import { appendTagHistory, renderTagHistoryPanelHtml } from '../js/ui/tag_history.js';
 
 function makeEl() {
   const classes = new Set(), attrs = new Map();
@@ -84,11 +85,12 @@ export function registerTagSurrenderVoteTests(test, assert) {
     assert.equal(offSur.nextState.winner, 1);
     assert.equal(offSur.nextState.winReason, 'SURRENDER');
 
-    // Kiểm tra giao diện Pop-up & thanh chờ ở 2 máy (1A chờ · 1B hiện Pop-up vote)
-    const prevDoc = globalThis.document;
-    globalThis.document = { body: { classList: { contains: () => false } }, createElement: () => makeEl() };
+    // Kiểm tra giao diện Pop-up & thanh chờ ở 2 máy (1A chờ · 1B hiện Pop-up vote, chạy cả trình duyệt lẫn Node.js)
+    const hasRealDoc = typeof document !== 'undefined';
+    const createEl = () => (hasRealDoc ? document.createElement('div') : makeEl());
+    if (!hasRealDoc) globalThis.document = { body: { classList: { contains: () => false } }, createElement: () => makeEl() };
     try {
-      const dockProposer = makeEl(), dockMate = makeEl(), modal = makeEl();
+      const dockProposer = createEl(), dockMate = createEl(), modal = createEl();
       renderTagSurrenderDock(dockProposer, maskTagStateForPlayer(p3.nextState, 0), 0, () => {});
       renderTagSurrenderDock(dockMate, maskTagStateForPlayer(p3.nextState, 2), 2, () => {});
       assert.ok(dockProposer.classList.contains('is-waiting-pill'), 'Máy người đề nghị hiện thanh chờ 1/2');
@@ -96,7 +98,33 @@ export function registerTagSurrenderVoteTests(test, assert) {
       assert.equal(openTagSurrenderFlow(modal, maskTagStateForPlayer(st0, 0), 0, () => {}), true);
       assert.equal(notifyTagSurrenderEvents(modal, maskTagEventsForPlayer(rej.events, 0), rej.nextState, 0), true, 'Người đề nghị nhận thông báo khi bị từ chối');
     } finally {
-      globalThis.document = prevDoc;
+      if (!hasRealDoc) delete globalThis.document;
     }
+  });
+
+  test('2vs2 Lịch sử bài đã đánh cột phải: gom 4 Token, bảo mật bài úp đối thủ & chạm soi chi tiết', () => {
+    const rawEvents = [
+      { type: 'TURN_START', turn: 5, active: 0 },
+      { type: 'MONSTER_SUMMONED', player: 0, team: 0, slot: 0, cardUid: 'm1', cardId: 'le_loi', method: 'NORMAL', position: 'ATK', faceUp: true },
+      { type: 'CARD_ACTIVATED', player: 0, team: 0, zone: 'spells', slot: 0, cardUid: 's1', cardId: 'dan_trau_co_lau' },
+      { type: 'CHAIN_LINK_ADDED', linkNumber: 1, player: 0, cardUid: 's1', cardId: 'dan_trau_co_lau', speed: 2 },
+      { type: 'MONSTER_SUMMONED', player: 0, team: 0, slot: 1, cardUid: 't1', cardId: 'token_trau_co_lau', method: 'SPECIAL', from: 'token', position: 'DEF', faceUp: true },
+      { type: 'MONSTER_SUMMONED', player: 0, team: 0, slot: 2, cardUid: 't2', cardId: 'token_trau_co_lau', method: 'SPECIAL', from: 'token', position: 'DEF', faceUp: true },
+      { type: 'MONSTER_SUMMONED', player: 0, team: 0, slot: 3, cardUid: 't3', cardId: 'token_trau_co_lau', method: 'SPECIAL', from: 'token', position: 'DEF', faceUp: true },
+      { type: 'MONSTER_SUMMONED', player: 0, team: 0, slot: 4, cardUid: 't4', cardId: 'token_trau_co_lau', method: 'SPECIAL', from: 'token', position: 'DEF', faceUp: true },
+      { type: 'CARD_SET', player: 1, team: 1, zone: 'spells', slot: 0, cardUid: 'opp_s', cardId: 'coc_bach_dang' }
+    ];
+    const maskedFor0 = maskTagEventsForPlayer(rawEvents, 0);
+    const hist = appendTagHistory([], maskedFor0);
+    assert.equal(hist.filter((h) => h.cardId === 'dan_trau_co_lau').length, 1, 'Không lặp 2 dòng cho cùng 1 lần kích hoạt CARD_ACTIVATED + CHAIN_LINK_ADDED');
+    assert.equal(hist.filter((h) => h.cardId === 'token_trau_co_lau').length, 1, '4 Token gọi cùng lúc phải gom thành đúng 1 dòng gọn (4×)');
+    assert.ok(hist.find((h) => h.cardId === 'token_trau_co_lau')?.verb.includes('4×'));
+    const oppSetRow = hist.find((h) => h.seat === 1 && h.kind === 'set');
+    assert.equal(oppSetRow?.cardId, null, 'Lá úp của đối thủ 2A không được lộ cardId trong lịch sử');
+
+    const html = renderTagHistoryPanelHtml(hist, 0);
+    assert.ok(html.includes('id="tag-history-panel"') && html.includes('id="tag-history-list"'), 'Phải render đủ khung #tag-history-panel');
+    assert.ok(html.includes('data-hist-card="le_loi"'), 'Lá ngửa trong lịch sử phải có nút data-hist-card để chạm soi chi tiết');
+    assert.equal(html.includes('coc_bach_dang'), false, 'Tuyệt đối không lộ tên lá úp của đối thủ trong HTML lịch sử');
   });
 }

@@ -211,7 +211,7 @@ function renderDuel(recentEvents = []) {
       openCardActionMenu(ui.cardActionMenu, anchorEl, cardDef, items, { onAction: dispatchAction, onDuplicateEquip: (info) => openDuplicateEquipPopup(ui.zoneModal, info), onToggleAttacker: () => { selectedAttackerUid = selectedAttackerUid === uid ? null : uid; renderDuel(); } });
     },
     onToggleAttacker: (uid) => { selectedAttackerUid = selectedAttackerUid === uid ? null : uid; renderDuel(); },
-    onDeckClick: () => { if (viewState.winner === null && !animQueue.isBusy()) openSurrenderConfirm(); }, onOpenZone: (z) => openZoneModal(z === 'selfGrave' ? 'grave' : z), onAction: dispatchAction
+    onDeckClick: () => { if (viewState.winner === null && !animQueue.isBusy()) openSurrenderConfirm(); }, onOpenZone: (z) => openZoneModal(z === 'selfGrave' ? 'grave' : z), onAction: dispatchAction, onDuplicateEquip: (info) => openDuplicateEquipPopup(ui.zoneModal, info), onInspectDef: (def) => renderCardDetail(ui.cardDetailScroll, def, {})
   }, { opponent: isAi ? currentOpponent : null, oppArchetypeId: isAi ? (matchState?.lockedArchetypeId || matchState?.aiDeck?.archetypeId || null) : null, selfName: authFlow.getDisplayName() || '', clock: turnClock, clockActive: currentScreen === 'duel', thinkingText, animSpeed: profile.animSpeed || 1, turnSwitched });
 
   renderRightUtilityRail(ui, { chainOn: isChainToggleOn(viewState, viewer), unreadChat, chatOpen, logOpen, animSpeed: profile.animSpeed || 1, animBusy: animQueue.isBusy(), canSurrender: viewState.winner === null });

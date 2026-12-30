@@ -5,6 +5,7 @@ import { tr, getCardDisplay, getCardTypeLabelL, getPhaseLabel, getReasonLabel } 
 import { attachCardArt, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
 import { BATTLE_STEP_LABELS, PHASE_LABELS, REASON_LABELS, playerName, renderLog, safeCardName } from './log.js';
 import { renderChainEffectPopup, renderChainStatusStrip, renderTriggerEffectPopup } from './effect_popup.js';
+import { BOARD_PICKER_PENDING_TYPES, renderActionPickerPopup } from './action_picker.js';
 import { dedupeByCardId } from './duel_ux.js';
 import { collectGraveTargetGroups, renderGraveTargetPicker } from './grave_picker.js';
 
@@ -47,28 +48,7 @@ function actionLabel(action, viewState, viewer) {
 }
 
 function bannerTextForPending(p) {
-  if (p.waiting) return tr(`Đang chờ ${playerName(p.player)} thao tác...`, `Waiting for ${playerName(p.player)}...`);
-  if (p.type === 'CHAIN_RESPONSE' || p.type === 'CONFIRM_TRIGGER') return '';
-  const who = playerName(p.player);
-  const chosen = p.currentSpecSelected ? p.currentSpecSelected.length : (p.selectedUids?.length || 0);
-  const map = {
-    DISCARD_HAND_LIMIT: tr(`Giới hạn tay bài: ${who} cần bỏ ${p.count} lá thừa về 7 lá. Bấm lá bài trên tay để bỏ.`, `Hand limit: ${who} must discard ${p.count} card(s) down to 7. Click cards in hand.`),
-    SELECT_TRIBUTE: tr(`Chọn quái trên sân để hiến tế (${chosen}/${p.required || 1}) hoặc bấm Hủy lựa chọn.`, `Select Tribute monster(s) (${chosen}/${p.required || 1}) or Cancel Selection.`),
-    SELECT_OPP_TRIBUTE: tr(`Chọn quái ĐỐI THỦ để hiến tế (${chosen}/${p.required || 2}) hoặc bấm Hủy lựa chọn.`, `Select OPPONENT monster(s) to Tribute (${chosen}/${p.required || 2}) or Cancel.`),
-    SELECT_COST_TRIBUTE: tr(`Chọn quái trên sân để hiến tế trả chi phí (${chosen}/${p.count || 1}).`, `Select monster(s) to Tribute as cost (${chosen}/${p.count || 1}).`),
-    SELECT_COST_FIELD_GRAVE: tr(`Chọn ${p.count || 1} lá bài khác trên sân gửi xuống Mộ trả chi phí.`, `Select ${p.count || 1} other card(s) on field to send to GY as cost.`),
-    SELECT_COST_DISCARD: tr(`Bỏ ${p.count || 1} lá trên tay trả chi phí kích hoạt (${chosen}/${p.count || 1}).`, `Discard ${p.count || 1} card(s) from hand for cost (${chosen}/${p.count || 1}).`),
-    SELECT_EFFECT_DISCARD: tr(`Chọn ${p.count || 1} lá trên tay để bỏ xuống Mộ do hiệu ứng.`, `Select ${p.count || 1} card(s) to discard by effect.`),
-    SELECT_TARGET: tr(`Chọn mục tiêu hợp lệ (${chosen}/${p.count || 1}) trên sân đấu.`, `Select valid target(s) (${chosen}/${p.count || 1}) on the field.`),
-    SELECT_HAND_SUMMON: tr('Chọn một quái trên tay để triệu hồi đặc biệt (hoặc Bỏ qua).', 'Select a monster in hand to Special Summon (or Skip).'),
-    SELECT_POSITION: tr('Chọn thế chiến đấu cho lá bài.', 'Choose the battle position for the card.'),
-    ORDER_TOP_DECK: tr('Phượng Tả: xem và xếp lại thứ tự 2 lá trên cùng Bộ bài của bạn.', 'Phoenix Left: reorder the top 2 cards of your Deck.'),
-    ROLL_DICE: tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!'),
-    CHOOSE_COIN: tr('Chọn Sấp hoặc Ngửa để tung đồng xu!', 'Call Heads or Tails to flip the coin!'),
-    SELECT_RITUAL_MONSTER: tr('Chọn quái Nghi lễ trên tay muốn Triệu hồi.', 'Choose a Ritual Monster in hand to Ritual Summon.'),
-    BATTLE_REPLAY: tr('Đánh lại (Battle Replay): chọn mục tiêu mới trên sân địch, Đánh trực tiếp hoặc Hủy đòn đánh.', 'Battle Replay: select a new target, Direct Attack, or Cancel Attack.')
-  };
-  return map[p.type] || '';
+  return p?.waiting ? tr(`Đang chờ ${playerName(p.player)} thao tác...`, `Waiting for ${playerName(p.player)}...`) : '';
 }
 
 export function renderBanner(ui, viewState, selectedAttackerUid) {
@@ -142,32 +122,22 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
   const showChainAsk = p?.type === 'CHAIN_RESPONSE' && !p.waiting;
   const showTrigger = p?.type === 'CONFIRM_TRIGGER' && !p.waiting;
   const showSearch = p?.type === 'SELECT_SEARCH' && !p.waiting;
-  const showHandSummon = p?.type === 'SELECT_HAND_SUMMON' && !p.waiting;
   const showPosSelect = p?.type === 'SELECT_POSITION' && !p.waiting;
   const showOrderTop = p?.type === 'ORDER_TOP_DECK' && !p.waiting;
-  const showReplay = p?.type === 'BATTLE_REPLAY' && !p.waiting;
   const showFusionMon = p?.type === 'SELECT_FUSION_MONSTER' && !p.waiting;
   const showFusionMat = p?.type === 'SELECT_FUSION_MATERIAL' && !p.waiting;
   const showRitualMon = p?.type === 'SELECT_RITUAL_MONSTER' && !p.waiting;
   const showRitualTrib = p?.type === 'SELECT_RITUAL_TRIBUTE' && !p.waiting;
-  const hasCenterModal = showChainAsk || showTrigger || showSearch || showPosSelect || showOrderTop || showFusionMon || showFusionMat || showRitualMon || showRitualTrib || hasGraveTargets;
-  const hasStrip = !hasCenterModal && (showHandSummon || showReplay || links.length > 0);
+  const showActionPicker = Boolean(p && !p.waiting && BOARD_PICKER_PENDING_TYPES.has(p.type) && !(p.type === 'SELECT_TARGET' && hasGraveTargets));
+  const hasCenterModal = showChainAsk || showTrigger || showSearch || showPosSelect || showOrderTop || showFusionMon || showFusionMat || showRitualMon || showRitualTrib || hasGraveTargets || showActionPicker;
+  const hasStrip = !hasCenterModal && links.length > 0;
 
   if (!hasCenterModal && !hasStrip) {
     panel.className = 'prompt-panel hidden';
     return;
   }
 
-  if (hasStrip && dock) {
-    panel.className = 'prompt-panel hidden';
-    dock.classList.remove('hidden');
-    if (links.length > 0 && !showHandSummon && !showReplay) {
-      renderChainStatusStrip(dock, links);
-      return;
-    }
-  } else {
-    panel.className = `prompt-panel ${hasCenterModal ? 'prompt-mode-center' : 'prompt-mode-strip'}`;
-  }
+  panel.className = `prompt-panel ${hasCenterModal ? 'prompt-mode-center' : 'prompt-mode-strip'}`;
 
   if (showChainAsk) {
     const activateActs = legalActions.filter((a) => a.type === 'ACTIVATE_EFFECT');
@@ -181,21 +151,20 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
     renderTriggerEffectPopup(panel, p.trigger, acc, dec, handlers);
     return;
   }
-  if (hasStrip && links.length > 0 && !showHandSummon && !showReplay) {
+  if (showActionPicker) {
+    if (!renderActionPickerPopup(panel, { viewState, legalActions, viewer, is2v2: false, handlers })) {
+      panel.className = 'prompt-panel hidden';
+    }
+    return;
+  }
+  if (hasStrip) {
     renderChainStatusStrip(panel, links);
     return;
   }
 
-  const stripParent = dock || panel;
-  const host = hasCenterModal ? createPopupFrame(panel, tr('Lựa chọn hiệu ứng lá bài', 'Card Effect Selection')) : (() => {
-    const strip = document.createElement('div');
-    strip.className = 'chain-status-strip imperial-panel';
-    stripParent.appendChild(strip);
-    return strip;
-  })();
-
-  const preview = hasCenterModal ? createPickerPreviewBar() : null;
-  const updatePreview = preview ? preview.update : null;
+  const host = createPopupFrame(panel, tr('Lựa chọn hiệu ứng lá bài', 'Card Effect Selection'));
+  const preview = createPickerPreviewBar();
+  const updatePreview = preview.update;
   let firstDef = null, firstTag = '';
 
   if (showSearch) {
@@ -212,16 +181,6 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
   if (hasGraveTargets) {
     renderGraveTargetPicker(host, { viewState, legalActions, viewer, is2v2: false, inline: true, onSelectCard: (uid) => handlers.onSelectCard?.(uid), onAction: handlers.onAction });
     return;
-  }
-  if (showHandSummon) {
-    addTitle(host, tr('Triệu hồi đặc biệt từ tay', 'Special Summon from Hand'));
-    const row = document.createElement('div'); row.className = 'prompt-actions';
-    const note = document.createElement('p'); note.className = 'muted small';
-    note.textContent = tr('Chạm quái trên tay để triệu hồi đặc biệt.', 'Click a monster in hand to Special Summon.');
-    row.appendChild(note);
-    const skip = legalActions.find((a) => a.type === 'SKIP_PENDING');
-    if (skip) row.appendChild(makeBtn(tr('Bỏ qua', 'Skip'), 'btn btn-bronze prompt-btn', () => handlers.onAction(skip)));
-    host.appendChild(row);
   }
   if (showPosSelect) {
     addTitle(host, p.mode === 'changePosition' ? tr(`Chọn thế cho "${safeCardName(p.cardId)}"`, `Choose position for "${safeCardName(p.cardId)}"`) : tr(`Chọn thế triệu hồi "${safeCardName(p.cardId)}"`, `Choose summon position for "${safeCardName(p.cardId)}"`));
@@ -249,15 +208,6 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
     if (swap) row.appendChild(makeBtn(tr('Đổi chỗ 2 lá', 'Swap Top 2'), 'btn btn-vermilion prompt-btn', () => handlers.onAction(swap)));
     host.appendChild(row);
   }
-  if (showReplay) {
-    addTitle(host, tr('Đánh lại (Battle Replay)', 'Battle Replay'));
-    const row = document.createElement('div'); row.className = 'prompt-actions';
-    const direct = legalActions.find((a) => a.type === 'REPLAY_ATTACK' && a.targetUid === null), cancel = legalActions.find((a) => a.type === 'CANCEL_ATTACK');
-    if (!direct) { const note = document.createElement('p'); note.className = 'muted small'; note.textContent = tr('Chạm quái địch để đánh lại hoặc Hủy.', 'Click an enemy monster or Cancel.'); row.appendChild(note); }
-    if (direct) row.appendChild(makeBtn(tr('Đánh trực tiếp', 'Direct Attack'), 'btn btn-vermilion prompt-btn', () => handlers.onAction(direct)));
-    if (cancel) row.appendChild(makeBtn(tr('Hủy đòn đánh', 'Cancel Attack'), 'btn btn-bronze prompt-btn', () => handlers.onAction(cancel)));
-    host.appendChild(row);
-  }
   const renderCandPicker = (title, cands, actionType, uidKey, btnLabel, tagFn) => {
     addTitle(host, title);
     const grid = document.createElement('div'); grid.className = 'picker-grid';
@@ -280,7 +230,9 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
 export function renderActions(ui, legalActions, handlers, viewState = null, viewer = 0) {
   if (!ui.actionButtons) return;
   ui.actionButtons.innerHTML = '';
-  const buttons = legalActions.filter((a) => a.type === 'CANCEL_PENDING' || a.type === 'END_TURN' || a.type === 'CONTACT_FUSION');
+  const p = viewState?.pending;
+  const centerHandlesCancel = Boolean(p && !p.waiting && BOARD_PICKER_PENDING_TYPES.has(p.type));
+  const buttons = legalActions.filter((a) => (a.type === 'CANCEL_PENDING' && !centerHandlesCancel) || a.type === 'END_TURN' || a.type === 'CONTACT_FUSION');
   ui.actionButtons.classList.toggle('hidden', buttons.length === 0);
   for (const action of buttons) {
     const cls = action.type === 'CANCEL_PENDING' ? 'btn btn-vermilion quick-act-btn' : 'btn btn-gold quick-act-btn';

@@ -7,6 +7,7 @@ import { attachCardArt, createCardBackSvg, escapeHtml, getCardFrameClass, render
 import { renderRightUtilityRail, renderVerticalPhaseLadder, updateClockDisplay } from './board_hud.js';
 import { buildCardMenuActions } from './card_menu.js';
 import { animateArenaResize, captureArenaRects, renderTagCenterPopup } from './duel_ux.js';
+import { renderTagHistoryPanelHtml } from './tag_history.js';
 import { renderTagSurrenderDock } from './tag_surrender_ui.js';
 import { buildTagPromptDock, isTagViewerInControl, renderSeatHudCard, renderTagSlotHtml, renderTagWatchDock } from './tag_slots.js';
 
@@ -66,11 +67,13 @@ export function syncTagClockUi(container, clock, activeActor, running = true) {
 export function renderTagDuelScreen(container, {
   viewState, legalActions, viewerSeat, selectedCardId, selectedCardUid, selectedHidden = false, selectedAttackerUid = null,
   animSpeed = 1, animBusy = false, clock = null, clockActive = false, chainOn = true, unreadChat = 0, chatOpen = false, roomTag = '2vs2',
-  liveActionText = '', handSwitched = false
+  liveActionText = '', handSwitched = false, tagHistory = []
 }, handlers) {
   if (!container || !viewState) return;
   const prevRects = captureArenaRects(container);
   const prevScroll = handSwitched ? 0 : (container.querySelector('#tag-self-hand')?.scrollLeft || 0);
+  const prevHistScroll = container.querySelector('#tag-history-list')?.scrollTop || 0;
+  const prevHistCount = Number(container.dataset?.histCount || 0);
   const myT = teamOf(viewerSeat), oppT = 1 - myT, mateSeat = partnerOf(viewerSeat);
   const myBoard = viewState.teams[myT], oppBoard = viewState.teams[oppT];
   const oppSeats = teamSeats(oppT), oppLeftSeat = oppSeats[0], oppRightSeat = oppSeats[1];
@@ -208,6 +211,7 @@ export function renderTagDuelScreen(container, {
                 </div>
               </div>
             </div>
+            ${renderTagHistoryPanelHtml(tagHistory, viewerSeat)}
           </div>
           <div class="tag-corner-slot tag-right-bot">${botRightHud}</div>
         </aside>
@@ -235,7 +239,7 @@ export function renderTagDuelScreen(container, {
     emptyText: selectedHidden ? tr('Lá bài đang úp của đối thủ — không thể xem chi tiết.', 'Opponent face-down card — details hidden.') : undefined
   });
   renderTagCenterPopup(container.querySelector('#tag-prompt-overlay'), viewState, myControl ? legalActions : [], viewerSeat, {
-    onAction: handlers.onAction,
+    onAction: handlers.onAction, onDuplicateEquip: handlers.onDuplicateEquip,
     onSelectCard: (uid) => handlers.onHoverCard?.(uid),
     onInspectDef: (def) => renderCardDetail(container.querySelector('#tag-card-detail'), def, {})
   }, { animBusy });
@@ -245,6 +249,9 @@ export function renderTagDuelScreen(container, {
   container._tagRenderedActs = promptBuilt.actions;
   const handEl = container.querySelector('#tag-self-hand');
   if (handEl && prevScroll) handEl.scrollLeft = prevScroll;
+  const histEl = container.querySelector('#tag-history-list');
+  container.dataset.histCount = String(tagHistory.length);
+  if (histEl && prevHistScroll && tagHistory.length === prevHistCount) histEl.scrollTop = prevHistScroll;
   container.querySelectorAll('[data-card-id]').forEach((el) => { const d = getCardDef(el.dataset.cardId); if (d) attachCardArt(el.querySelector('.mini-card-art'), d); });
 
   if (!container._tagDelegated) {
@@ -265,6 +272,8 @@ export function renderTagDuelScreen(container, {
         else if (nav === 'close-rotate') container.classList.add('rotate-dismissed');
         return;
       }
+      const histCard = t?.closest?.('[data-hist-card]')?.dataset?.histCard;
+      if (histCard) { h.onInspectHistoryCard?.(histCard); return; }
       const actBtn = t?.closest?.('[data-tag-act]');
       if (actBtn) { const act = container._tagRenderedActs?.[Number(actBtn.dataset.tagAct)]; if (act) h.onAction?.(act); return; }
       const cardBtn = t?.closest?.('[data-tag-click]');

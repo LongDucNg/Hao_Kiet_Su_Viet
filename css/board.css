@@ -237,3 +237,28 @@
   .lp-value { font-size: 1.18rem; }
   .slot-empty-label { font-size: 0.44rem; }
 }
+
+/* Hộp chọn hành động hợp nhất giữa màn hình (Hiến tế / Bỏ bài / Chọn mục tiêu / Xem sân) */
+.picker-top-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; }
+.picker-peek-btn { padding: 0.2rem 0.62rem; min-height: 28px; font-size: 0.72rem; border-radius: 999px; flex-shrink: 0; }
+.picker-card-back {
+  padding: 0; background: #2c0609; border-color: rgba(232, 194, 114, 0.72); color: #fae29f;
+  align-items: center; justify-content: center; overflow: hidden;
+}
+.picker-back-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.picker-back-label {
+  position: absolute; left: 4px; right: 4px; bottom: 5px; z-index: 4; padding: 2px 4px; border-radius: 4px;
+  background: rgba(16, 4, 6, 0.9); border: 1px solid rgba(245, 216, 135, 0.58);
+  font-size: 0.62rem; font-weight: 800; color: #fae29f; text-align: center;
+}
+.picker-item.is-dup-blocked { opacity: 0.76; }
+.picker-item.is-dup-blocked .picker-card-visual { border-style: dashed; border-color: #e89b5a; filter: saturate(0.65); }
+.picker-restore-pill { display: none; }
+.prompt-panel.is-picker-minimized { background: transparent !important; pointer-events: none !important; }
+.prompt-panel.is-picker-minimized .action-picker-frame { display: none; }
+.prompt-panel.is-picker-minimized .picker-restore-pill {
+  display: flex; position: fixed; top: 0.56rem; left: 50%; transform: translateX(-50%); z-index: 68;
+  pointer-events: auto; padding: 0.28rem 0.36rem; border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.8);
+}
+.picker-restore-btn { padding: 0.32rem 0.88rem; min-height: 32px; font-size: 0.76rem; border-radius: 999px; max-width: 88vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
