@@ -40,7 +40,7 @@ function passChain(st) {
 }
 
 export function registerBatchATests(test, assert) {
-  test('Đợt A #1: Hồi Sinh Hào Kiệt (Monster Reborn: mộ 2 bên, chọn ATK/DEF, không OPT, check properlySummoned & chặn Thần)', () => {
+  test('Đợt A #1: Hồi Sinh Hào Kiệt (Monster Reborn: mộ 2 bên, chọn ATK/DEF, OPT 1 lần/lượt, check properlySummoned & chặn Thần)', () => {
     let st = duel(['hoi_sinh_hao_kiet', 'hoi_sinh_hao_kiet', 'dung_hop_hao_khi', 'le_loi', 'nguyen_trai'], ['ky_binh_dai_viet'], ['binh_ngo_kiem_thanh']);
     st.players[1].grave.push(createCardInstance('tran_hung_dao', 1, 'opp_thd'));
     st.players[0].grave.push(createCardInstance('binh_ngo_kiem_thanh', 0, 'bad_fus'));
@@ -62,9 +62,12 @@ export function registerBatchATests(test, assert) {
     assert.equal(st.players[0].monsters[0].id, 'tran_hung_dao', 'Hồi sinh quái từ Mộ địch về sân mình');
     assert.equal(st.players[0].monsters[0].position, 'ATK');
 
-    // Không giới hạn OPT: lá #2 kích hoạt ngay cùng lượt ở thế DEF!
+    // Giới hạn OPT: lá #2 bị chặn cùng lượt, sang lượt sau mới kích hoạt được ở thế DEF!
+    assert.equal(getLegalActions(st, 0).some((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === r2.uid), false, 'OPT: không được dùng lá Hồi Sinh Hào Kiệt thứ 2 trong cùng lượt');
+    st = applyAction(st, { type: 'CHANGE_PHASE', player: 0, phase: 'EP' }).state;
+    st = applyAction(st, { type: 'CHANGE_PHASE', player: 1, phase: 'EP' }).state;
     const act2 = getLegalActions(st, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === r2.uid);
-    assert.ok(act2, 'Không OPT: được dùng lá Hồi Sinh Hào Kiệt thứ 2 trong cùng lượt');
+    assert.ok(act2, 'Sang lượt kế tiếp được dùng lá Hồi Sinh Hào Kiệt thứ 2');
     st = applyAction(st, act2).state;
     st = applyAction(st, { type: 'SELECT_TARGET', player: 0, targetUid: 'self_nq' }).state;
     st = passChain(applyAction(st, { type: 'SELECT_POSITION', player: 0, position: 'DEF' }).state);
@@ -193,6 +196,9 @@ export function registerBatchATests(test, assert) {
     low7 = applyAction(low7, { type: 'SELECT_POSITION', player: 0, position: 'ATK' }).state;
     assert.equal(low7.pending, null, '1200 ATK (< 1500) không kích hoạt Cọc Bạch Đằng');
 
+    // Chuyển qua lượt tiếp theo (vì Hồi Sinh Hào Kiệt có OPT 1 lần/lượt)
+    low7 = applyAction(low7, { type: 'CHANGE_PHASE', player: 0, phase: 'EP' }).state;
+    low7 = applyAction(low7, { type: 'CHANGE_PHASE', player: 1, phase: 'EP' }).state;
     let hit7 = applyAction(low7, getLegalActions(low7, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === rvB.uid)).state;
     hit7 = applyAction(hit7, { type: 'SELECT_TARGET', player: 0, targetUid: 'g_1500' }).state;
     hit7 = applyAction(hit7, { type: 'SELECT_POSITION', player: 0, position: 'ATK' }).state;

@@ -7,21 +7,19 @@ import { getEffectiveStats } from '../engine/effects.js';
 import { attachCardArt, createCardBackSvg, escapeHtml, getCardFrameClass, renderMiniCardHtml, renderPhysicalPile } from './cardview.js';
 import { renderLeftHud, renderVerticalPhaseLadder } from './board_hud.js';
 import { buildCardMenuActions } from './card_menu.js';
+import { animateArenaResize, captureArenaRects } from './duel_ux.js';
 import { BATTLE_STEP_LABELS, PHASE_LABELS, REASON_LABELS, playerName, renderActions, renderBanner, renderInteractivePanel, renderLog } from './prompts.js';
 
 export { PHASE_LABELS, REASON_LABELS };
 
 function makeBtn(label, cls, onClick) {
-  const btn = document.createElement('button');
-  btn.type = 'button'; btn.className = cls; btn.textContent = label;
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = cls; btn.textContent = label;
   btn.addEventListener('click', (e) => { e.stopPropagation(); onClick(e); });
   return btn;
 }
 function createEmptySlot(cls, label, isOpp = false) {
-  const slot = document.createElement('div');
-  slot.className = `${cls} empty ${isOpp ? 'opp-side' : 'self-side'}`;
-  slot.innerHTML = `<span class="slot-empty-label">${escapeHtml(label)}</span>`;
-  return slot;
+  const slot = document.createElement('div'); slot.className = `${cls} empty ${isOpp ? 'opp-side' : 'self-side'}`;
+  slot.innerHTML = `<span class="slot-empty-label">${escapeHtml(label)}</span>`; return slot;
 }
 
 function renderOppHandRow(ui, oppHandLen) {
@@ -213,7 +211,7 @@ function buildActionMaps(legalActions, viewState) {
     tributeMap: new Map(legalActions.filter((a) => a.type === 'SELECT_TRIBUTE' || a.type === 'SELECT_COST_TRIBUTE' || a.type === 'SELECT_OPP_TRIBUTE').map((a) => [a.targetUid, a])),
     flipMap: byType('FLIP_SUMMON', 'cardUid'),
     posMap: byType('CHANGE_POSITION', 'cardUid'),
-    targetMap: byType('SELECT_TARGET', 'targetUid'),
+    targetMap: new Map(legalActions.filter((a) => a.type === 'SELECT_TARGET' || a.type === 'SELECT_COST_FIELD_GRAVE').map((a) => [a.targetUid, a])),
     replayMap: new Map(legalActions.filter((a) => a.type === 'REPLAY_ATTACK' && a.targetUid !== null).map((a) => [a.targetUid, a])),
     chosenTributes: new Set((viewState.pending?.type === 'SELECT_TRIBUTE' || viewState.pending?.type === 'SELECT_COST_TRIBUTE' || viewState.pending?.type === 'SELECT_OPP_TRIBUTE') ? (viewState.pending.selectedUids || []) : [])
   };
@@ -285,6 +283,8 @@ function renderHand(ui, viewState, legalActions, viewer, handlers) {
 }
 
 export function renderBoard(ui, viewState, legalActions, eventHistory, viewer, handlers, ctx = {}) {
+  const rootEl = ui.fieldEl?.closest?.('#screen-duel') || ui.selfMonsters?.closest?.('#screen-duel') || null;
+  const prevRects = captureArenaRects(rootEl);
   renderLeftHud(ui, viewState, viewer, ctx);
   renderVerticalPhaseLadder(ui, viewState, legalActions, viewer, handlers);
   renderBanner(ui, viewState, handlers.selectedAttackerUid);
@@ -293,4 +293,5 @@ export function renderBoard(ui, viewState, legalActions, eventHistory, viewer, h
   renderHand(ui, viewState, legalActions, viewer, handlers);
   renderActions(ui, legalActions, handlers, viewState, viewer);
   renderLog(ui, eventHistory, viewer);
+  animateArenaResize(rootEl, prevRects, { durationMs: 780, speed: ctx.animSpeed || 1, turnSwitched: Boolean(ctx.turnSwitched) });
 }

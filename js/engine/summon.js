@@ -7,6 +7,7 @@ import { openCombinedTriggersWindow, openEventWindow } from './chain.js';
 import { collectEventTriggers } from './triggers.js';
 import { isMonsterBound } from './board_hooks.js';
 import { getContactFusionLegalActions, getSelectOppTributeActions, getSpecialHandSummonActions } from './special_rules.js';
+import { canSummonWithTributes, consumeSoulExchangeUid, getRequiredTributesForState, getTributeSelectionPool, getTributeWeightSum, isSummonLockedThisTurn, markMonsterSummonedThisTurn } from './card_mechanics.js';
 
 export function getRequiredTributes(cardDefOrLevel) {
   if (cardDefOrLevel && typeof cardDefOrLevel === 'object') {
@@ -60,16 +61,8 @@ export function getSummonLegalActions(state, playerIndex) {
   if (state.pending) {
     if (state.pending.type === 'SELECT_OPP_TRIBUTE') return getSelectOppTributeActions(state, playerIndex);
     if (state.pending.type === 'SELECT_TRIBUTE' && state.pending.player === playerIndex) {
-      const player = state.players[playerIndex];
-      const chosen = new Set(state.pending.selectedUids || []);
-      const actions = [];
-      for (const monster of player.monsters) {
-        if (monster && !monster.cannotTributeForSummon && !chosen.has(monster.uid)) {
-          actions.push({ type: 'SELECT_TRIBUTE', player: playerIndex, targetUid: monster.uid });
-        }
-      }
-      actions.push({ type: 'CANCEL_PENDING', player: playerIndex });
-      return actions;
+      const pool = getTributeSelectionPool(state, state.pending, false);
+      return [...pool.map((m) => ({ type: 'SELECT_TRIBUTE', player: playerIndex, targetUid: m.uid })), { type: 'CANCEL_PENDING', player: playerIndex }];
     }
     return [];
   }
@@ -79,36 +72,32 @@ export function getSummonLegalActions(state, playerIndex) {
   if (state.chain.length > 0) return [];
 
   const player = state.players[playerIndex];
+  const summonLocked = isSummonLockedThisTurn(state, playerIndex);
   const actions = [];
 
-  // 1. Triệu hồi Thường hoặc Úp Thường (1 lần mỗi lượt)
+  // 1. Triệu hồi Thường hoặc Úp Thường (1 lần mỗi lượt; Đàn Trâu Cờ Lau cấm Triệu hồi nhưng vẫn cho phép Úp Thường!)
   if (!player.normalSummonUsed) {
-    const tributeCount = player.monsters.filter((m) => m && !m.cannotTributeForSummon).length;
-    const hasEmptySlot = findEmptyMonsterSlot(player) !== -1;
-
     for (const card of player.hand) {
       const def = getCardDef(card.id);
-      if (!isNormalSummonableMonster(def)) continue;
-      const tributes = getRequiredTributes(def);
-      const canPlace = tributes > 0 ? tributeCount >= tributes : hasEmptySlot;
-      if (!canPlace) continue;
-
-      actions.push({ type: 'NORMAL_SUMMON', player: playerIndex, cardUid: card.uid });
+      if (!isNormalSummonableMonster(def) || !canSummonWithTributes(state, playerIndex, def, false)) continue;
+      if (!summonLocked) actions.push({ type: 'NORMAL_SUMMON', player: playerIndex, cardUid: card.uid });
       actions.push({ type: 'NORMAL_SET', player: playerIndex, cardUid: card.uid });
     }
   }
 
-  // 1b. Triệu hồi Đặc biệt Thần Minh (Liễu Hạnh), Đặc biệt từ tay (Valkyrion, Lava Golem, Dark Necrofear) & Contact Fusion (XY/XZ/YZ/XYZ)
-  for (const card of player.hand) {
-    if (canDivineSpecialSummon(state, playerIndex, getCardDef(card.id))) {
-      actions.push({ type: 'SPECIAL_SUMMON_DIVINE', player: playerIndex, cardUid: card.uid });
+  // 1b. Triệu hồi Đặc biệt Thần Minh (Liễu Hạnh), Đặc biệt từ tay & Contact Fusion (bị khóa nếu đã kích hoạt Đàn Trâu Cờ Lau)
+  if (!summonLocked) {
+    for (const card of player.hand) {
+      if (canDivineSpecialSummon(state, playerIndex, getCardDef(card.id))) {
+        actions.push({ type: 'SPECIAL_SUMMON_DIVINE', player: playerIndex, cardUid: card.uid });
+      }
     }
+    actions.push(...getSpecialHandSummonActions(state, playerIndex), ...getContactFusionLegalActions(state, playerIndex));
   }
-  actions.push(...getSpecialHandSummonActions(state, playerIndex), ...getContactFusionLegalActions(state, playerIndex));
 
   // 2. Triệu hồi Lật (Flip Summon) và Đổi thế chiến đấu (quái ngửa: Công <-> Thủ)
   for (const monster of player.monsters) {
-    if (canFlipSummon(state, monster)) {
+    if (!summonLocked && canFlipSummon(state, monster)) {
       actions.push({ type: 'FLIP_SUMMON', player: playerIndex, cardUid: monster.uid });
     } else if (canChangePosition(state, monster)) {
       actions.push({ type: 'CHANGE_POSITION', player: playerIndex, cardUid: monster.uid });
@@ -137,6 +126,7 @@ function placeNormalMonster(state, playerIndex, cardUid, mode, events, isTribute
 
   const tributed = (state.pendingTributedCards || []).splice(0);
   if (isSummon) {
+    markMonsterSummonedThisTurn(state, playerIndex);
     events.push({ type: 'MONSTER_SUMMONED', player: playerIndex, slot, cardUid: card.uid, cardId: card.id, method: isTributeSummon ? 'TRIBUTE' : 'NORMAL', position: 'ATK' });
     const stats = getEffectiveStats(state, card);
     const ctx = { event: 'SUMMON', summonKind: 'normal', summonPlayer: playerIndex, summonedUid: card.uid, summonedAtk: stats.atk, sourceUid: card.uid };
@@ -166,6 +156,7 @@ export function handleSpecialSummonDivine(state, action, events) {
   const dstSlot = findEmptyMonsterSlot(player);
   Object.assign(card, { faceUp: true, position: 'ATK', summonTurn: state.turn, setTurn: null, attacked: false, cannotAttackThisTurn: false, positionChangedTurn: null, equips: [], modifiers: [] });
   player.monsters[dstSlot] = card;
+  markMonsterSummonedThisTurn(state, action.player);
   events.push({ type: 'MONSTER_SUMMONED', player: action.player, slot: dstSlot, cardUid: card.uid, cardId: card.id, method: 'SPECIAL', from: 'hand', position: 'ATK', divineWin: Boolean(def.unnegatableSummonWin) });
   if (def.unnegatableSummonWin) {
     state.winner = action.player;
@@ -188,7 +179,7 @@ export function handleNormalSummonOrSet(state, action, events) {
 
   const def = getCardDef(card.id);
   const mode = action.type === 'NORMAL_SUMMON' ? 'SUMMON' : 'SET';
-  const required = getRequiredTributes(def);
+  const required = getRequiredTributesForState(state, action.player, def);
 
   if (required === 0) {
     placeNormalMonster(state, action.player, card.uid, mode, events);
@@ -210,19 +201,22 @@ export function handleSelectTribute(state, action, events) {
   const pending = state.pending;
   const selectedUids = [...pending.selectedUids, action.targetUid];
 
-  if (selectedUids.length < pending.required) {
+  if (getTributeWeightSum(state, pending, selectedUids, false) < pending.required) {
     state.pending = { ...pending, selectedUids };
     events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
     return;
   }
 
-  const player = state.players[pending.player];
+  const player = state.players[pending.player], oppIdx = 1 - pending.player;
   for (const uid of selectedUids) {
     const slot = findMonsterSlot(player, uid);
-    if (slot === -1) {
-      throw new Error(`Không tìm thấy quái hiến tế "${uid}" trên sân.`);
+    if (slot !== -1) sendMonsterToGrave(state, pending.player, slot, events, 'TRIBUTE');
+    else {
+      const oSlot = findMonsterSlot(state.players[oppIdx], uid);
+      if (oSlot === -1) throw new Error(`Không tìm thấy quái hiến tế "${uid}" trên sân.`);
+      sendMonsterToGrave(state, oppIdx, oSlot, events, 'TRIBUTE');
+      consumeSoulExchangeUid(state, uid);
     }
-    sendMonsterToGrave(state, pending.player, slot, events, 'TRIBUTE');
   }
 
   const { player: pIdx, cardUid, mode } = pending;
@@ -247,6 +241,7 @@ export function handleFlipSummon(state, action, events) {
   monster.faceUp = true;
   monster.position = 'ATK';
   monster.positionChangedTurn = state.turn;
+  markMonsterSummonedThisTurn(state, action.player);
 
   events.push({ type: 'MONSTER_FLIPPED', player: action.player, slot, cardUid: monster.uid, cardId: monster.id, reason: 'FLIP_SUMMON' });
   events.push({ type: 'MONSTER_SUMMONED', player: action.player, slot, cardUid: monster.uid, cardId: monster.id, method: 'FLIP', position: 'ATK' });

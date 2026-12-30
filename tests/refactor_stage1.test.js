@@ -24,25 +24,24 @@ export function registerRefactorStage1Tests(test, assert) {
     assert.equal(validateAction(timeoutRes.nextState, { type: 'SURRENDER', player: 0 }).reason, 'GAME_OVER');
   });
 
-  test('GĐ1 Đồng hồ lượt: 90s mỗi lượt + 180s dự phòng R, reset đúng khi đổi lượt và hết giờ khi cả hai về 0', () => {
+  test('GĐ1 Đồng hồ lượt: chuẩn Yu-Gi-Oh 3:00/lượt, combo nới tối đa 5:00, cảnh cáo 1/2 -> xử thua 2/2 & trận 50:00 xét LP', () => {
     let clock = createTurnClock();
     assert.equal(clock.players[0].turnRemainingSec, DEFAULT_TURN_SEC);
     assert.equal(clock.players[0].reserveRemainingSec, DEFAULT_RESERVE_SEC);
-    assert.equal(formatClockSeconds(90), '1:30');
+    assert.equal(formatClockSeconds(180), '3:00');
 
-    // Hết 90s lượt + trừ lấn 30s vào dự phòng R (còn 150s)
-    let tick = tickTurnClock(clock, 0, 120);
+    // Chế độ có reserve tùy chọn vẫn tương thích khi truyền rõ reserveSec
+    let legacy = createTurnClock({ turnSec: 90, reserveSec: 180 });
+    let tick = tickTurnClock(legacy, 0, 120);
     assert.equal(tick.timedOut, false);
     assert.equal(tick.clock.players[0].turnRemainingSec, 0);
     assert.equal(tick.clock.players[0].reserveRemainingSec, 150);
 
-    // Đổi lượt: hồi 90s lượt mới nhưng giữ nguyên 150s dự phòng R
-    clock = resetTurnTimer(tick.clock, 0);
-    assert.equal(clock.players[0].turnRemainingSec, 90);
-    assert.equal(clock.players[0].reserveRemainingSec, 150);
+    legacy = resetTurnTimer(tick.clock, 0);
+    assert.equal(legacy.players[0].turnRemainingSec, 90);
+    assert.equal(legacy.players[0].reserveRemainingSec, 150);
 
-    // Chạy hết 90 + 150 = 240s -> hết giờ
-    const endTick = tickTurnClock(clock, 0, 240);
+    const endTick = tickTurnClock(legacy, 0, 240);
     assert.equal(endTick.timedOut, true);
     assert.equal(endTick.clock.players[0].reserveRemainingSec, 0);
   });

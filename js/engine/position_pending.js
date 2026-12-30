@@ -42,19 +42,22 @@ export function getSelectPositionLegalActions(state, playerIndex) {
   return (p.choices || []).map((position) => ({ type: 'SELECT_POSITION', player: playerIndex, position }));
 }
 
-export function executeSpecialSummonOp(state, selfIdx, op, targetUid, events, specialSummonCardFn, matchesNormalizedFilterFn, startFusionFn, startRitualFn) {
+export function executeSpecialSummonOp(state, selfIdx, op, targetUid, events, specialSummonCardFn, matchesNormalizedFilterFn, startFusionFn, startRitualFn, startMiracleFn = null) {
   if (op.mode === 'fusion') { startFusionFn(state, selfIdx, events); return; }
-  if (op.mode === 'ritual') { startRitualFn(state, selfIdx, op.monsterId, events); return; }
+  if (op.mode === 'miracleFusion') { startMiracleFn?.(state, selfIdx, op.archetype, events); return; }
+  if (op.mode === 'ritual') { startRitualFn(state, selfIdx, op.monsterIds || op.monsterId, events); return; }
   if (op.from === 'grave' && targetUid) {
     const found = findGraveCardWithOwner(state, targetUid);
     if (!found || !state.players[selfIdx].monsters.some((m) => m === null) || !isMonsterRevivable(found.card, getCardDef(found.card.id))) return;
     if (Array.isArray(op.choosePositions) && op.choosePositions.length > 1) {
-      state.pending = { type: 'SELECT_POSITION', player: selfIdx, mode: 'revive', cardUid: found.card.uid, cardId: found.card.id, choices: op.choosePositions.slice() };
+      state.pending = { type: 'SELECT_POSITION', player: selfIdx, mode: 'revive', cardUid: found.card.uid, cardId: found.card.id, choices: op.choosePositions.slice(), cannotAttackForever: Boolean(op.cannotAttackForever) };
       events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
       return;
     }
     const [card] = state.players[found.ownerIndex].grave.splice(found.index, 1);
+    card.usedAsFusionMaterial = false;
     if (specialSummonCardFn(state, selfIdx, card, 'grave', op.position || 'ATK', events)) {
+      if (op.cannotAttackForever) card.cannotAttackForever = true;
       state.pendingSpecialSummon = { player: selfIdx, cardUid: card.uid, cardId: card.id, method: 'SPECIAL' };
     } else state.players[found.ownerIndex].grave.splice(found.index, 0, card);
   } else if (op.from === 'hand') {
@@ -106,7 +109,9 @@ export function applyPositionChoice(state, action, events, specialSummonCardFn, 
     if (!found || !isMonsterRevivable(found.card, getCardDef(found.card.id))) return;
     const ownerGrave = state.players[found.ownerIndex].grave;
     const [card] = ownerGrave.splice(found.index, 1);
+    card.usedAsFusionMaterial = false;
     if (specialSummonCardFn(state, action.player, card, 'grave', pos, events)) {
+      if (p.cannotAttackForever) card.cannotAttackForever = true;
       state.pendingSpecialSummon = { player: action.player, cardUid: card.uid, cardId: card.id, method: 'SPECIAL' };
     } else {
       ownerGrave.splice(found.index, 0, card);

@@ -30,7 +30,7 @@
   border: 1px solid rgba(207, 161, 68, 0.55); background: rgba(16, 4, 5, 0.86); color: var(--text-light);
 }
 .clock-pill.main.running { border-color: var(--gold-bright); color: var(--gold-bright); }
-.clock-pill.reserve { color: var(--text-muted); border-color: rgba(138, 98, 28, 0.45); }
+.clock-pill.main.warned { border-color: #ff9c54; color: #ffd49e; background: rgba(96, 36, 12, 0.9); }
 .hud-clock-row.low .clock-pill.main { animation: clockLowBlink 0.75s ease-in-out infinite; }
 
 /* --- Thanh Phase dọc kéo hết chiều cao màn hình --- */

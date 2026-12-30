@@ -34,6 +34,12 @@ import { registerStageAMatrix185Tests } from './stage_a_matrix_185.test.js';
 import { registerStageBAiTests } from './stage_b_ai.test.js';
 import { registerCosmeticsTests } from './cosmetics.test.js';
 import { registerDiceSystemTests } from './dice_system.test.js';
+import { registerBalanceAbc208Tests } from './balance_abc_208.test.js';
+import { registerExpansionE1Tests } from './expansion_e_208.test.js';
+import { registerExpansionE2Tests } from './expansion_e2_208.test.js';
+import { registerUxEquipPopupTests } from './ux_equip_popup.test.js';
+import { registerTagSurrenderVoteTests } from './tag_surrender_vote.test.js';
+import { registerClockDiceScapegoatTests } from './clock_dice_scapegoat.test.js';
 
 const tests = [];
 
@@ -93,6 +99,12 @@ registerStageAMatrix185Tests(test, assert);
 registerStageBAiTests(test, assert);
 registerCosmeticsTests(test, assert);
 registerDiceSystemTests(test, assert);
+registerBalanceAbc208Tests(test, assert);
+registerExpansionE1Tests(test, assert);
+registerExpansionE2Tests(test, assert);
+registerUxEquipPopupTests(test, assert);
+registerTagSurrenderVoteTests(test, assert);
+registerClockDiceScapegoatTests(test, assert);
 
 export async function runAllTests() {
   const results = [];

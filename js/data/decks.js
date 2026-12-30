@@ -1,6 +1,6 @@
 // Bộ bài khởi đầu người chơi (Lam Sơn) & các bộ mẫu Deck Builder (không còn deck AI cố định) + kiểm tra hợp lệ
 
-import { ARCHETYPE_IDS, getCardDef, isDivineCard, isExtraDeckCard } from './cards.js';
+import { ARCHETYPE_IDS, EXPANSION_23_IDS, getCardDef, isDivineCard, isExtraDeckCard } from './cards.js';
 import { DECK_LIMITS, buildDeck, getMaxCopiesForCard } from '../engine/deck_tools.js';
 import { getCardName, tr } from '../i18n.js';
 
@@ -37,11 +37,11 @@ export const STARTER_DECK = Object.freeze({
   ])
 });
 
-// Các bộ bài mẫu cho Deck Builder & đấu 2 người cùng máy (tự sinh từ 16 Archetype, KHÔNG gắn cứng AI)
+// Các bộ bài mẫu cho Deck Builder & đấu 2 người cùng máy (tự sinh từ 18 Archetype, không tự thêm 23 lá mới)
 const builtPresets = { lam_son: STARTER_DECK };
 for (const archId of ARCHETYPE_IDS) {
   if (archId === 'lam_son') continue;
-  const d = buildDeck({ archetypeId: archId, useStaples: true, stapleCount: 8, extraCount: archId === 'ngu_hanh_than_tuong' ? 5 : 4, includeDivine: false });
+  const d = buildDeck({ archetypeId: archId, useStaples: true, stapleCount: 8, extraCount: archId === 'ngu_hanh_than_tuong' ? 5 : 4, includeDivine: false, excludeCardIds: EXPANSION_23_IDS });
   d.id = archId;
   builtPresets[archId] = Object.freeze(d);
 }

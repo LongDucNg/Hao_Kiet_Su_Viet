@@ -51,7 +51,7 @@ export function renderTagLobbyModal(modalEl, { tab, activeRoom, activeSeats, lob
   const deckOpts = [
     ['custom', tr(`Bộ bài của bạn (Full ${CARDS.length} lá)`, `Your Custom Deck (All ${CARDS.length} Cards)`)],
     ...ARCHETYPE_IDS.map((id) => [id, `${tr('Chủ đề', 'Archetype')}: ${ARCHETYPE_LABELS[id]?.[lang] || id}`]),
-    ['divine_independent', tr('Tứ Bất Tử · Hệ Thần (Full 185 lá)', 'Four Immortals · Divine (All 185 Cards)')]
+    ['divine_independent', tr(`Tứ Bất Tử · Hệ Thần (Full ${CARDS.length} lá)`, `Four Immortals · Divine (All ${CARDS.length} Cards)`)]
   ].map(([v, l]) => `<option value="${escapeHtml(v)}"${selectedDeck === v ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
   const deckRow = `<div class="tag-lobby-row"><label for="tag-deck-pick">${tr(`Bộ bài (${CARDS.length} lá):`, `Deck (${CARDS.length} cards):`)}</label><select id="tag-deck-pick" class="deck-input">${deckOpts}</select><button type="button" class="btn btn-bronze" data-tag-lb="open-deck"${dis}>${tr('Xếp bài', 'Deck')}</button></div>`;
   const diffRow = isPvp ? '' : `<div class="tag-lobby-row"><label for="tag-diff">${tr('Độ khó AI:', 'AI Difficulty:')}</label><select id="tag-diff" class="deck-input">${[['easy', 'Dễ', 'Easy'], ['medium', 'Thường', 'Medium'], ['hard', 'Khó', 'Hard'], ['challenge', 'Thử thách', 'Challenge']].map(([v, vi, en]) => `<option value="${v}"${selectedDiff === v ? ' selected' : ''}>${tr(vi, en)}</option>`).join('')}</select></div>`;

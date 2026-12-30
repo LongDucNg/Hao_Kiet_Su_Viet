@@ -10,7 +10,7 @@ const UNKNOWN_BACKROW_THREAT = 290;
 
 // Các lá bài tạo đột biến / dọn bàn / hồi sinh giữ giá trị cao trên tay (KHÔNG đưa lá rút/tìm bài 1-đổi-1 vào đây kẻo AI giữ lại không chịu rút!)
 const PREMIUM_HAND_SPELLS = new Set([
-  'binh_ngo_dai_cao', 'hoi_sinh_hao_kiet', 'dung_hop_hao_khi', 'loi_dinh_dot_kich',
+  'binh_ngo_dai_cao', 'hoi_sinh_hao_kiet', 'dung_hop_hao_khi', 'loi_dinh_dot_kich', 'cuong_phong_quet_trai', 'ky_tich_dung_hop',
   'thuan_thien_kiem', 'binh_thu_yeu_luoc', 'thanh_giong_hien_linh',
   'than_phu_cong_kich', 'ngan_mui_phi_dao', 'sao_goi_rong', 'bao_liet_long_tuc', 'cuop_trai', 'so_sinh_tu_d'
 ]);

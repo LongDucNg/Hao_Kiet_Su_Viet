@@ -40,7 +40,7 @@ const BATTLE_STEP_EN = Object.freeze({
   START: 'Start Step', BATTLE: 'Battle Step', DAMAGE: 'Damage Step', END: 'End Step'
 });
 const REASON_LABELS_EN = Object.freeze({
-  SURRENDER: 'Surrender', TIMEOUT: 'Time expired', LP_ZERO: 'LP reached 0', DOUBLE_LP_ZERO: 'Both players reached 0 LP',
+  SURRENDER: 'Surrender', TIMEOUT: 'Slow-play penalty / Time expired', TIME_LIMIT_LP: 'Match time limit (50 min) — LP tiebreak', LP_ZERO: 'LP reached 0', DOUBLE_LP_ZERO: 'Both players reached 0 LP',
   DECK_OUT: 'Deck out', FIRST_TURN: 'No draw on Turn 1', HAND_LIMIT: 'Hand limit discard',
   DRAW_PHASE: 'Draw Phase', BATTLE: 'Battle', TRIBUTE: 'Tribute', DIRECT_ATTACK: 'Direct Attack',
   BATTLE_DAMAGE: 'Battle damage', PIERCING_DAMAGE: 'Piercing damage', DEFENSE_REFLECT: 'Defense recoil',

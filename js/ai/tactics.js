@@ -3,9 +3,10 @@
 import { getCardDef } from '../data/cards.js';
 import { normalizeDifficulty } from '../data/opponents.js';
 import { getEffectiveStats } from '../engine/effects.js';
-import { getRequiredTributes } from '../engine/summon.js';
+import { getRequiredTributesForState } from '../engine/card_mechanics.js';
 import { computeThreatScore, detectArchetypeStyle, getStaleOppTrapCount, isWinconCard } from './memory.js';
 import { getProSequencingBonus, pickOptimalBattleBonus } from './combos.js';
+import { scoreExpansionCard } from './tactics_expansion.js';
 import {
   getCardOps, isBuffSpellDef, isTempAtkBuffDef, getTributeNetDelta,
   findCardInMasked, hasSameSpellBuffOnMonster, getOppBoardSummary, scorePendingChoice, scoreBattleCitySpecial, scoreDiceCardTiming
@@ -89,6 +90,8 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
   if (diceScore !== null) return diceScore;
   const specialScore = scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo);
   if (specialScore !== null) return specialScore;
+  const expScore = scoreExpansionCard(masked, aiIndex, action, def, tier, oppInfo, memory);
+  if (expScore !== null) return expScore;
   if (subs.includes('field') && me.field?.faceUp && me.field.id === def.id) return -950;
   if (!isEasy && def.id === 'trong_tran' && me.spells.some((s) => s && s.faceUp && s.id === 'trong_tran')) return -450;
   if (!isEasy && isBuffSpellDef(def) && !subs.includes('field') && !subs.includes('continuous')) {
@@ -210,6 +213,7 @@ export function heuristicScoreAction(masked, aiIndex, action, difficulty = 'medi
     case 'DECLINE_TRIGGER': return -300;
     case 'SPECIAL_SUMMON_DIVINE': return 100000;
     case 'ROLL_DICE': return 100000;
+    case 'FLIP_COIN': return action.call === 'TAILS' ? 99990 : 100000;
     case 'DECLARE_ATTACK':
     case 'REPLAY_ATTACK': return scoreAttackTactic(masked, aiIndex, action, tier, memory);
     case 'CANCEL_ATTACK': return -120;
@@ -224,10 +228,10 @@ export function heuristicScoreAction(masked, aiIndex, action, difficulty = 'medi
       const c = me.hand.find((x) => x.uid === action.cardUid), def = c ? getCardDef(c.id) : null;
       if (!def) return 0;
       if ((def.sub || []).includes('flip')) return isHigh ? -440 : 460;
-      const req = getRequiredTributes(def);
+      const req = getRequiredTributesForState(masked, aiIndex, def);
       if (req > 0) {
         if (!isHigh) return 520 + (def.atk || 0) * 0.22;
-        const delta = getTributeNetDelta(masked, me, def, false);
+        const delta = getTributeNetDelta(masked, me, def, false, aiIndex);
         const effAtk = def.id === 'phu_dong_thien_vuong' ? Math.max(0, (me.hand.length - 1) * 1000) : (def.atk || 0);
         const jinzoBonus = def.trapLock && (oppInfo.setBackrow + oppInfo.faceUpBackrow) > 0 ? 480 : 0;
         const wallBonus = oppInfo.bestAtk > 0 && effAtk > oppInfo.bestAtk ? 460 : 0;
@@ -243,7 +247,7 @@ export function heuristicScoreAction(masked, aiIndex, action, difficulty = 'medi
     }
     case 'NORMAL_SET': {
       const c = me.hand.find((x) => x.uid === action.cardUid), def = c ? getCardDef(c.id) : null;
-      if (!def || getRequiredTributes(def) > 0) return -540;
+      if (!def || getRequiredTributesForState(masked, aiIndex, def) > 0) return -540;
       if ((def.sub || []).includes('flip')) return (isHigh ? 940 : 470) + seqBonus;
       if (!isHigh) return (def.def || 0) >= 1900 && (def.atk || 0) <= 1300 ? 640 : 120;
       const oppMin = Math.min(oppInfo.minAtk, oppInfo.minDef);

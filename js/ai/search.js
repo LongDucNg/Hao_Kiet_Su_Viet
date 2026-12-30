@@ -216,7 +216,7 @@ function replayLineInWorld(worldState, firstAction, followSeq, aiIndex, tier, ct
     cur = settleOpponentPending(cur, aiIndex, ctx.cfg.oppTraps);
     if (cur.winner !== null || (cur.pending?.player ?? cur.active) !== aiIndex) break;
     const legal = filterProductiveActions(getLegalActions(cur, aiIndex));
-    const stepAct = legal.find((l) => l.type === act.type && l.cardUid === act.cardUid && l.targetUid === act.targetUid && l.position === act.position && l.phase === act.phase && l.attackerUid === act.attackerUid && l.tributeUid === act.tributeUid && l.fusionUid === act.fusionUid && l.order === act.order)
+    const stepAct = legal.find((l) => l.type === act.type && l.cardUid === act.cardUid && l.targetUid === act.targetUid && l.position === act.position && l.phase === act.phase && l.attackerUid === act.attackerUid && l.tributeUid === act.tributeUid && l.fusionUid === act.fusionUid && l.monsterUid === act.monsterUid && l.call === act.call && l.order === act.order)
       || pickGreedyAction(cur, aiIndex, tier, ctx.memory, true);
     if (!stepAct) break;
     try {

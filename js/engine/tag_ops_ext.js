@@ -1,15 +1,17 @@
 // Phép toán hiệu ứng mở rộng cho 2vs2 Tag Duel (Thần Minh, Battle City, Ngũ Hành, Ngũ Linh) — đồng bộ 100% với effect_ops_ext.js
 
 import { getCardDef } from '../data/cards.js';
-import { flipCoin, nextInt } from './rng.js';
+import { nextInt } from './rng.js';
 import { openDiceRollPending } from './dice_rules.js';
 import { createCardInstance } from './state.js';
 import { startReorderTopDeckPending } from './exodia_rules.js';
 import {
-  TAG_MONSTER_SLOTS, findTagFieldCard, getAliveTeamSeats, oppTeamOf,
+  findTagFieldCard, getAliveTeamSeats, oppTeamOf,
   sendTagMonsterToGrave, sendTagSpellOrFieldToGrave, teamOf, teamSeats
 } from './tag_state.js';
 import { triggerTagCoffinSellers } from './tag_hooks.js';
+import { isCardImmuneToSource, markMonsterSummonedThisTurn } from './card_mechanics.js';
+import { executeNewCardOp } from './card_ops_new.js';
 
 export function executeTagExtendedOp(state, link, op, events, helpers) {
   const act = link.player, myT = teamOf(act), oppT = oppTeamOf(act);
@@ -66,6 +68,8 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
         spawned += 1;
         events.push({ type: 'MONSTER_SUMMONED', player: act, owner: act, controller: act, team: myT, zone: 'monsters', slot, cardUid: tok.uid, cardId: tok.id, method: 'SPECIAL', from: 'token', position: tok.position, faceUp: true });
       }
+      if (spawned > 0) markMonsterSummonedThisTurn(state, act);
+      if (op.lockOtherSummons) (state.summonLockedThisTurn ||= {})[act] = true;
       if (op.lockNormalSummon) state.players[act].normalSummonUsed = true;
       return true;
     }
@@ -120,60 +124,16 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       return true;
     }
     case 'crushCardVirus': {
-      const minAtk = op.minAtk ?? 1500;
+      const minAtk = op.minAtk ?? 1500, srcDef = getCardDef(link.cardId);
       for (let slot = 0; slot < oppB.monsters.length; slot++) {
         const m = oppB.monsters[slot];
         if (!m || !m.faceUp) continue;
         const md = getCardDef(m.id);
-        if (md?.divine || md?.immuneToOppEffectDestroy) continue;
+        if (isCardImmuneToSource(m, md, srcDef) || md?.immuneToOppEffectDestroy) continue;
         if (helpers.getTagEffectiveStats(state, m).atk >= minAtk) {
           const dead = sendTagMonsterToGrave(state, oppT, slot, events, 'EFFECT');
           if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
         }
-      }
-      for (const os of oppAlive) {
-        const oppPl = state.players[os];
-        for (let i = oppPl.hand.length - 1; i >= 0; i--) {
-          const c = oppPl.hand[i], d = getCardDef(c.id);
-          if (d?.kind === 'monster' && !d.divine && (d.atk || 0) >= minAtk) {
-            oppPl.hand.splice(i, 1); oppPl.grave.push(c);
-            events.push({ type: 'CARD_DISCARDED', player: os, cardUid: c.uid, cardId: c.id, reason: 'EFFECT' });
-            triggerTagCoffinSellers(state, c.owner, events, helpers.applyTagDamage);
-          }
-        }
-      }
-      return true;
-    }
-    case 'timeWizardCoin': {
-      const flip = flipCoin(state.rngState);
-      state.rngState = flip.rngState;
-      const won = flip.result === 1;
-      events.push({ type: 'COIN_FLIPPED', player: act, cardUid: link.cardUid, cardId: link.cardId, result: won ? 'HEADS' : 'TAILS' });
-      if (won) {
-        for (let slot = 0; slot < TAG_MONSTER_SLOTS; slot++) {
-          const m = oppB.monsters[slot];
-          if (!m || getCardDef(m.id)?.immuneToOppEffectDestroy) continue;
-          const dead = sendTagMonsterToGrave(state, oppT, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
-        }
-        const babySlot = myB.monsters.findIndex((m) => m && m.faceUp && m.id === 'rong_con');
-        const tdIdx = state.players[act].extra.findIndex((c) => c.id === 'thien_nien_long');
-        if (babySlot !== -1 && tdIdx !== -1) {
-          sendTagMonsterToGrave(state, myT, babySlot, events, 'EFFECT');
-          const [td] = state.players[act].extra.splice(tdIdx, 1);
-          helpers.specialSummonTagCard(state, act, td, 'extra', 'ATK', events);
-        }
-      } else {
-        let totalAtk = 0;
-        for (let slot = 0; slot < TAG_MONSTER_SLOTS; slot++) {
-          const m = myB.monsters[slot];
-          if (!m) continue;
-          if (m.faceUp) totalAtk += helpers.getTagEffectiveStats(state, m).atk;
-          const dead = sendTagMonsterToGrave(state, myT, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
-        }
-        const dmg = Math.floor((totalAtk / 2) / 100) * 100;
-        if (dmg > 0) helpers.applyTagDamage(state, act, dmg, events, 'EFFECT_DAMAGE');
       }
       return true;
     }
@@ -222,7 +182,7 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       Object.assign(card, {
         controller: act, faceUp: true, position: op.position || 'DEF', summonTurn: state.turn, setTurn: null,
         attacked: false, cannotAttackThisTurn: false, cannotAttackForever: Boolean(op.cannotAttack),
-        isTrapMonster: true, trapMonsterStats: { atk: op.atk ?? 0, def: op.def ?? 3000 }, equips: [], modifiers: []
+        isTrapMonster: true, trapMonsterStats: { atk: op.atk ?? 0, def: op.def ?? 2000, level: op.level ?? 4 }, equips: [], modifiers: []
       });
       myB.monsters[mSlot] = card;
       events.push({ type: 'MONSTER_SUMMONED', player: act, owner: card.owner, controller: act, team: myT, zone: 'monsters', slot: mSlot, cardUid: card.uid, cardId: card.id, method: 'SPECIAL', from: 'spells', position: card.position, faceUp: true });
@@ -269,6 +229,19 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       startReorderTopDeckPending(state, act, op.count || 2, events);
       return true;
     default:
-      return false;
+      return executeNewCardOp(state, link, op, events, {
+        is2v2: true, selfSide: myT, oppSide: oppT, findFieldCard: findTagFieldCard,
+        getStats: helpers.getTagEffectiveStats,
+        getOppMonsters: (s) => s.teams[oppT].monsters,
+        destroyMonsterAt: (s, loc, evs, r) => sendTagMonsterToGrave(s, loc.teamIndex, loc.slot, evs, r),
+        applyDamage: (s, seat, amt, evs, r) => helpers.applyTagDamage(s, seat, amt, evs, r),
+        takeFromSelfGrave: (s, uid) => {
+          for (const stSeat of teamSeats(myT)) {
+            const gi = s.players[stSeat].grave.findIndex((c) => c.uid === uid);
+            if (gi !== -1) return s.players[stSeat].grave.splice(gi, 1)[0];
+          }
+          return null;
+        }
+      });
   }
 }

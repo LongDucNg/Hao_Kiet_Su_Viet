@@ -40,10 +40,10 @@ export const DONG_A_CARDS = Object.freeze([
     id: 'tran_quoc_toan_pha_dich', name: 'Trần Quốc Toản · Phá Địch', kind: 'monster', sub: ['effect'],
     element: 'hoa', tribe: ['xung_kich'], archetype: 'dong_a',
     level: 5, atk: 2200, def: 1800, art: 'assets/cards/tran_quoc_toan_pha_dich.jpg',
-    text: 'Mỗi lượt 1 lần khi tuyên bố tấn công quái có ATK cao hơn lá này: tăng 200 ATK cho lá này đến hết lượt.',
+    text: 'Mỗi lượt 1 lần khi tuyên bố tấn công quái có ATK cao hơn lá này: tăng 500 ATK cho lá này đến hết lượt.',
     effects: [{
       on: 'attackDeclared', speed: 1, oncePerTurn: true, mandatory: true, condition: { targetHigherAtk: true },
-      do: [{ op: 'modifyStat', scope: 'self', atk: 200, duration: 'endOfTurn' }]
+      do: [{ op: 'modifyStat', scope: 'self', atk: 500, duration: 'endOfTurn' }]
     }]
   },
   {

@@ -2,7 +2,7 @@
 
 import { ARCHETYPE_LABELS } from '../data/cards.js';
 import { PHASES, START_LP } from '../engine/state.js';
-import { formatClockSeconds } from '../engine/clock.js';
+import { formatClockSeconds, getDisplayClockSeconds } from '../engine/clock.js';
 import { getLangToggleLabel, getLocale, getOpponentDisplay, getPhaseLabel, isEn, tr } from '../i18n.js';
 import { escapeHtml } from './cardview.js';
 import { createOpponentBadgeSvg, renderOpponentBanner } from './menu.js';
@@ -24,9 +24,12 @@ function renderHudCard(el, { seat, role, name, subtitle = '', avatarHtml, lp, is
     : isActive ? `<span class="turn-tag">${tr('Đang đi lượt', 'Active')}</span>`
     : `<span class="turn-tag waiting">${tr('Đang chờ', 'Waiting')}</span>`;
   const subHtml = subtitle ? `<div class="hud-arch-pill" title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</div>` : '';
-  const turnText = clockSlot ? formatClockSeconds(clockSlot.turnRemainingSec) : '1:30';
-  const reserveText = clockSlot ? formatClockSeconds(clockSlot.reserveRemainingSec) : '3:00';
-  const lowClock = clockSlot && clockSlot.turnRemainingSec <= 15 && isClockRunning;
+  const remSec = getDisplayClockSeconds(clockSlot);
+  const turnText = formatClockSeconds(remSec);
+  const warns = clockSlot?.slowPlayWarnings || 0;
+  const lowClock = remSec <= 20 && isClockRunning;
+  const warnTag = warns > 0 ? ` · ⚠${warns}` : '';
+  const clkTitle = tr('Thời gian lượt (~3:00, combo tự nới tối đa 5:00 · Hết giờ lần 1: cảnh cáo & tự kết lượt, lần 2: xử thua · Trận 50:00 xét LP)', 'Turn Clock (~3:00, extends up to 5:00 on combos · 1st timeout: warning + auto-end, 2nd: game loss · 50:00 match LP tiebreak)');
 
   el.className = `player-card hud-player-card imperial-panel${isActive ? ' active' : ''}`;
   el.dataset.seat = String(seat);
@@ -37,9 +40,8 @@ function renderHudCard(el, { seat, role, name, subtitle = '', avatarHtml, lp, is
       <div class="hud-player-meta">
         <div class="player-head"><span class="player-name">${escapeHtml(name)}</span>${tag}</div>
         ${subHtml}
-        <div class="hud-clock-row${lowClock ? ' low' : ''}" aria-label="${tr('Đồng hồ lượt', 'Turn clock')}">
-          <span class="clock-pill main${isClockRunning ? ' running' : ''}">⏱ ${turnText}</span>
-          <span class="clock-pill reserve" title="${tr('Thời gian dự phòng cả trận', 'Match Reserve Time')}">R ${reserveText}</span>
+        <div class="hud-clock-row${lowClock ? ' low' : ''}" aria-label="${tr('Đồng hồ thi đấu', 'Duel clock')}">
+          <span class="clock-pill main${isClockRunning ? ' running' : ''}${warns > 0 ? ' warned' : ''}" title="${escapeHtml(clkTitle)}">⏱ ${turnText}${warnTag}</span>
         </div>
       </div>
     </div>
@@ -153,10 +155,14 @@ export function updateClockDisplay(ui, clock, activeActor, running = true) {
     const card = ui.playerCards[i], slot = clock.players[i];
     if (!card || !slot) continue;
     const isRun = running && activeActor === i;
-    const row = card.querySelector('.hud-clock-row'), mainEl = card.querySelector('.clock-pill.main'), resEl = card.querySelector('.clock-pill.reserve');
-    if (mainEl) { mainEl.textContent = `⏱ ${formatClockSeconds(slot.turnRemainingSec)}`; mainEl.classList.toggle('running', isRun); }
-    if (resEl) resEl.textContent = `R ${formatClockSeconds(slot.reserveRemainingSec)}`;
-    if (row) row.classList.toggle('low', isRun && slot.turnRemainingSec <= 15);
+    const remSec = getDisplayClockSeconds(slot), warns = slot.slowPlayWarnings || 0;
+    const row = card.querySelector('.hud-clock-row'), mainEl = card.querySelector('.clock-pill.main');
+    if (mainEl) {
+      mainEl.textContent = `⏱ ${formatClockSeconds(remSec)}${warns > 0 ? ` · ⚠${warns}` : ''}`;
+      mainEl.classList.toggle('running', isRun);
+      mainEl.classList.toggle('warned', warns > 0);
+    }
+    if (row) row.classList.toggle('low', isRun && remSec <= 20);
   }
 }
 

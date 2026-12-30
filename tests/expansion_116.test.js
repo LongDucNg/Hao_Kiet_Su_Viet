@@ -25,18 +25,18 @@ function makeDuel(p0Hand, p1Hand, p0Rest = [], p1Rest = []) {
 }
 
 export function registerExpansion116Tests(test, assert) {
-  test('185 lá: đủ 104 Main / 22 Extra / 36 Spell / 23 Trap, Taxonomy hợp lệ, trần Battle City & luật văn bản chuẩn', () => {
-    assert.equal(CARDS.length, 185, 'Tổng số lá phải đúng 185');
-    assert.equal(Object.keys(CARDS_BY_ID).length, 185, 'Không được trùng ID');
+  test('208 lá: đủ 109 Main / 28 Extra / 46 Spell / 25 Trap, Taxonomy hợp lệ, trần Battle City & luật văn bản chuẩn', () => {
+    assert.equal(CARDS.length, 208, 'Tổng số lá phải đúng 208');
+    assert.equal(Object.keys(CARDS_BY_ID).length, 208, 'Không được trùng ID');
 
     const mainMons = CARDS.filter((c) => c.kind === 'monster' && !isExtraDeckCard(c.id));
     const extraMons = CARDS.filter((c) => isExtraDeckCard(c.id));
     const spells = CARDS.filter((c) => c.kind === 'spell');
     const traps = CARDS.filter((c) => c.kind === 'trap');
-    assert.equal(mainMons.length, 104, 'Phải có đúng 104 Main Monsters');
-    assert.equal(extraMons.length, 22, 'Phải có đúng 22 Extra Deck Monsters');
-    assert.equal(spells.length, 36, 'Phải có đúng 36 Spells');
-    assert.equal(traps.length, 23, 'Phải có đúng 23 Traps');
+    assert.equal(mainMons.length, 109, 'Phải có đúng 109 Main Monsters');
+    assert.equal(extraMons.length, 28, 'Phải có đúng 28 Extra Deck Monsters');
+    assert.equal(spells.length, 46, 'Phải có đúng 46 Spells');
+    assert.equal(traps.length, 25, 'Phải có đúng 25 Traps');
 
     assert.equal(Object.keys(ARCHETYPE_POOLS).length, 18, 'Phải có đủ 18 ARCHETYPE_POOLS');
     for (const id of ARCHETYPE_IDS) assert.ok(ARCHETYPE_POOLS[id]?.length > 0, `Thiếu pool cho archetype ${id}`);
@@ -56,7 +56,10 @@ export function registerExpansion116Tests(test, assert) {
       assert.equal(Boolean(STAPLES_BY_ID[d.id]), false, `Divine ${d.id} không được nằm trong UNIVERSAL_STAPLES`);
     }
 
-    const allowPositionOr = new Set(['hoi_sinh_hao_kiet', 'ke_nghi_binh', 'hai_ba_trung', 'dung_hop_hao_khi']);
+    const allowPositionOr = new Set([
+      'hoi_sinh_hao_kiet', 'ke_nghi_binh', 'hai_ba_trung', 'dung_hop_hao_khi',
+      'thanh_giong', 'truyen_thuyet_nui_tan', 'bi_kip_than_chu', 'ong_but_thoi_gian', 'ky_tich_dung_hop'
+    ]);
     for (const c of CARDS) {
       assert.equal(c.art, `assets/cards/${c.id}.jpg`, `Sai đường dẫn art của ${c.id}`);
       assert.ok(isValidArchetype(c.archetype), `Archetype không hợp lệ ở ${c.id}: ${c.archetype}`);
@@ -84,11 +87,13 @@ export function registerExpansion116Tests(test, assert) {
           if (eff.cost?.lp) assert.equal(eff.cost.lp % 100, 0, `cost.lp ${c.id} phải chia hết cho 100`);
           for (const op of eff.do) {
             for (const k of ['atk', 'def', 'amount']) {
+              if (k === 'amount' && op.op === 'reduceHandLevels') continue;
               if (Number.isFinite(op[k])) assert.equal(op[k] % 100, 0, `op.${k} của ${c.id} phải chia hết cho 100 (nhận ${op[k]})`);
             }
           }
         }
-        const needsOpt = !c.divine && !['hoi_sinh_hao_kiet', 'dung_hop_hao_khi'].includes(c.id) && (eff.on === 'fusionSummon' || eff.on === 'ritualSummon'
+        const nonOptOk = new Set(['dung_hop_hao_khi', 'hac_phu_ky_si', 'co_quan_tinh_lang', 'ky_tich_dung_hop']);
+        const needsOpt = !c.divine && !nonOptOk.has(c.id) && (eff.on === 'fusionSummon' || eff.on === 'ritualSummon'
           || eff.do.some((op) => ['search', 'draw', 'specialSummon', 'negate'].includes(op.op)));
         if (needsOpt && eff.on !== 'continuous') {
           assert.equal(eff.oncePerTurn, true, `Hiệu ứng ${eff.on} của ${c.id} bắt buộc oncePerTurn: true`);

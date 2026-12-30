@@ -1,4 +1,4 @@
-// Tổng hợp toàn bộ 166 lá bài Hào Kiệt Sử Việt (16 ARCHETYPE_POOLS + UNIVERSAL_STAPLES + DIVINE_CARDS)
+// Tổng hợp toàn bộ 208 lá bài Hào Kiệt Sử Việt (18 ARCHETYPE_POOLS + 15 UNIVERSAL_STAPLES + 4 DIVINE_CARDS)
 
 import { LAM_SON_CARDS } from './archetypes/lam_son.js';
 import { DONG_A_CARDS } from './archetypes/dong_a.js';
@@ -53,6 +53,16 @@ export const ARCHETYPE_POOLS = Object.freeze({
 export const ARCHETYPE_RELATED_CARDS = Object.freeze({
   ngu_hanh_than_tuong: ['dung_hop_hao_khi']
 });
+
+// 23 lá mới đợt mở rộng (1 Đa Dụng + 22 Archetype): không tự thêm vào bộ bài mẫu (PRESET_DECKS)
+export const EXPANSION_23_IDS = Object.freeze(new Set([
+  'cuong_phong_quet_trai',
+  'loi_hac_co', 'gian_luoc_co_quan', 'co_quan_tinh_lang', 'hoan_hon_doat_xa', 'vong_lua_diet_vong', 'hai_ma_co_quan',
+  'thiet_thuan_ho_ve', 'thien_kiem_phong_tran', 'song_ong_phan_chu', 'linh_cau_bat_hoai', 'bi_kip_than_chu', 'hac_phu_ky_si',
+  'quang_duc_than_tuong', 'cuong_phong_than_tuong', 'da_tam_than_tuong', 'dao_phong_than_tuong',
+  'kim_loi_than_tuong', 'da_dao_than_tuong', 'loi_thach_cu_than', 'hoi_khi_dung_hop', 'ky_tich_dung_hop',
+  'loi_dao'
+]));
 
 const ARCHETYPE_CARDS = Object.values(ARCHETYPE_POOLS).flat();
 

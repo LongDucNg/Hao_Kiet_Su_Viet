@@ -135,7 +135,7 @@ export function registerBattleCityMechanicsTests(test, assert) {
     const r2Roll = applyAction(r2.state, { type: 'ROLL_DICE', player: 0 });
     assert.equal(r2Roll.events.find((e) => e.type === 'DICE_ROLLED').roll, rollEv1.roll, 'RNG xúc xắc phải tất định theo seed');
 
-    // Ông Bụt Thời Gian (Time Wizard): kiểm tra cả HEADS (tiến hóa Rồng Con -> Thiên Niên Long) và TAILS
+    // Ông Bụt Thời Gian (Time Wizard): mở chọn Sấp/Ngửa (CHOOSE_COIN) rồi kiểm tra cả đoán đúng (tiến hóa Rồng Con -> Thiên Niên Long) và đoán sai
     let sawHeads = false, sawTails = false;
     for (let seed = 1; seed <= 30 && (!sawHeads || !sawTails); seed++) {
       let tw = duel(['ky_binh_dai_viet'], ['ky_binh_dai_viet'], ['thien_nien_long'], [], seed);
@@ -143,19 +143,21 @@ export function registerBattleCityMechanicsTests(test, assert) {
       putMon(tw, 0, 1, 'rong_con', 'bd1');
       putMon(tw, 1, 0, 'bach_long_giang', 'opp_m');
       const act = getLegalActions(tw, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === 'tw1');
-      const res = applyAction(tw, act);
+      const opened = applyAction(tw, act);
+      assert.equal(opened.state.pending?.type, 'CHOOSE_COIN', 'Ông Bụt Thời Gian phải mở cửa sổ chọn Sấp/Ngửa');
+      const res = applyAction(opened.state, { type: 'FLIP_COIN', player: 0, call: 'HEADS' });
       const ev = res.events.find((e) => e.type === 'COIN_FLIPPED');
-      if (ev?.result === 'HEADS') {
+      if (ev?.won) {
         sawHeads = true;
-        assert.equal(res.state.players[1].monsters.filter(Boolean).length, 0, 'HEADS phá toàn bộ quái địch');
-        assert.ok(res.state.players[0].monsters.some((m) => m?.id === 'thien_nien_long'), 'HEADS tiến hóa Rồng Con -> Thiên Niên Long');
-      } else if (ev?.result === 'TAILS') {
+        assert.equal(res.state.players[1].monsters.filter(Boolean).length, 0, 'Đoán đúng phá toàn bộ quái địch');
+        assert.ok(res.state.players[0].monsters.some((m) => m?.id === 'thien_nien_long'), 'Đoán đúng tiến hóa Rồng Con -> Thiên Niên Long');
+      } else if (ev && !ev.won) {
         sawTails = true;
-        assert.equal(res.state.players[0].monsters.filter(Boolean).length, 0, 'TAILS phá toàn bộ quái mình');
-        assert.ok(res.state.players[0].lp < 8000, 'TAILS trừ nửa tổng ATK quái mình');
+        assert.equal(res.state.players[0].monsters.filter(Boolean).length, 0, 'Đoán sai phá toàn bộ quái mình');
+        assert.ok(res.state.players[0].lp < 8000, 'Đoán sai trừ nửa tổng ATK quái mình');
       }
     }
-    assert.ok(sawHeads && sawTails, 'Ông Bụt Thời Gian phải cho cả 2 nhánh HEADS/TAILS theo seed');
+    assert.ok(sawHeads && sawTails, 'Ông Bụt Thời Gian phải cho cả 2 nhánh đoán đúng/sai theo seed');
   });
 
   test('GĐ3-4 Âm Ty (Marik): Lava Golem, Xích Âm Hồn 0/3000, Dark Necrofear & đường thắng D-E-A-T-H', () => {
@@ -173,7 +175,7 @@ export function registerBattleCityMechanicsTests(test, assert) {
     lg = passAll(applyAction(lg, { type: 'CHANGE_PHASE', player: 0, phase: 'EP' }).state);
     assert.equal(lg.players[1].lp, 7000, 'Chủ sân Cự Linh Hỏa Ngục phải mất 1000 LP mỗi lượt');
 
-    // 2. Xích Âm Hồn (Trap Monster 0/3000 DEF, không tấn công) & Dark Necrofear (trục xuất 3 Âm Ty trong Mộ)
+    // 2. Xích Âm Hồn (Trap Monster Lv4 0/2000 DEF, không tấn công) & Dark Necrofear (trục xuất 3 Âm Ty trong Mộ)
     let nm = duel(['phan_quan_giu_so'], ['ky_binh_dai_viet']);
     for (let i = 0; i < 3; i++) nm.players[0].grave.push(createCardInstance('da_xoa_khoan_hon', 0, `amg_${i}`));
     const sl = createCardInstance('xich_am_hon', 0, 'xah1'); sl.faceUp = false; sl.setTurn = 0;
@@ -182,7 +184,7 @@ export function registerBattleCityMechanicsTests(test, assert) {
     const xahAct = getLegalActions(nm, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === 'xah1');
     nm = passAll(applyAction(nm, xahAct).state);
     const xahMon = nm.players[0].monsters.find((m) => m?.id === 'xich_am_hon');
-    assert.ok(xahMon && getEffectiveStats(nm, xahMon).def === 3000 && getEffectiveStats(nm, xahMon).atk === 0, 'Xích Âm Hồn phải là quái 0/3000');
+    assert.ok(xahMon && getEffectiveStats(nm, xahMon).def === 2000 && getEffectiveStats(nm, xahMon).atk === 0 && xahMon.trapMonsterStats?.level === 4, 'Xích Âm Hồn phải là quái Cấp 4 0/2000');
     const nfUid = nm.players[0].hand.find((c) => c.id === 'phan_quan_giu_so').uid;
     nm = passAll(applyAction(nm, { type: 'SPECIAL_SUMMON_HAND', player: 0, cardUid: nfUid }).state);
     assert.equal(nm.players[0].banished.length, 3, 'Phán Quan Giữ Sổ phải trục xuất 3 quái Âm Ty trong Mộ');

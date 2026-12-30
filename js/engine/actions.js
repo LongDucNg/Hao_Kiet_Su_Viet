@@ -1,45 +1,19 @@
 // Cổng giao tiếp duy nhất của Engine: createGame, getLegalActions và applyAction
 
-import { cloneState, createBaseGameState, checkVictoryByLP } from './state.js';
+import { cloneState, createBaseGameState, checkVictoryByLP, sendMonsterToGrave } from './state.js';
 import { createTurnClock, resetTurnTimer, tickTurnClock } from './clock.js';
 import { buildPendingPrompt, getActiveBattleTarget, getChainLinkBadges, isChainToggleOn, normalizeChainToggle, unwrapResolvePromptAction } from './prompt.js';
-import {
-  startTurnToStandby,
-  enterMain1,
-  enterPhase,
-  resolveEndPhase,
-  getPhaseLegalActions,
-  handleHandLimitDiscard
-} from './phases.js';
-import {
-  getSummonLegalActions,
-  handleNormalSummonOrSet,
-  handleFlipSummon,
-  handleSelectTribute,
-  handleCancelPending,
-  handleChangePosition,
-  handleSpecialSummonDivine
-} from './summon.js';
-import {
-  getBattleLegalActions,
-  handleDeclareAttack,
-  handleReplayAction,
-  resumeBattleAfterChain
-} from './battle.js';
-import {
-  getSpellTrapLegalActions,
-  handleSetSpellTrap,
-  handleChainAction,
-  continueChainResolution,
-  openCombinedTriggersWindow,
-  openEventWindow
-} from './chain.js';
-import { getEffectiveStats } from './effects.js';
+import { startTurnToStandby, enterMain1, enterPhase, resolveEndPhase, getPhaseLegalActions, handleHandLimitDiscard } from './phases.js';
+import { getSummonLegalActions, handleNormalSummonOrSet, handleFlipSummon, handleSelectTribute, handleCancelPending, handleChangePosition, handleSpecialSummonDivine } from './summon.js';
+import { getBattleLegalActions, handleDeclareAttack, handleReplayAction, resumeBattleAfterChain } from './battle.js';
+import { getSpellTrapLegalActions, handleSetSpellTrap, handleChainAction, continueChainResolution, openCombinedTriggersWindow, openEventWindow } from './chain.js';
+import { getEffectiveStats, specialSummonCard } from './effects.js';
 import { collectEventTriggers } from './triggers.js';
 import { handleSpecialSummonPending } from './special_summon.js';
 import { handleContactFusion, handleSelectOppTribute, handleSpecialHandSummon } from './special_rules.js';
 import { checkExodiaVictory, flushExodiaFieldToGraveHooks, handleOrderTopDeckAction } from './exodia_rules.js';
 import { resolveDiceRollPending } from './dice_rules.js';
+import { resolveCoinFlipPending } from './coin_rules.js';
 
 function runStandbyAndContinue(state, events) {
   if (state.winner !== null) return;
@@ -127,6 +101,7 @@ export function validateAction(state, action) {
     const expectedActor = state.pending?.player ?? state.active;
     return action.player === expectedActor ? { valid: true, reason: null } : { valid: false, reason: 'WRONG_TIMEOUT_PLAYER' };
   }
+  if (action.type === 'MATCH_TIME_OVER') return { valid: true, reason: null };
   if (action.type === 'RESOLVE_PROMPT') {
     if (!state.pending || state.pending.player !== action.player) return { valid: false, reason: 'NO_ACTIVE_PROMPT' };
     const inner = unwrapResolvePromptAction(action);
@@ -150,14 +125,11 @@ export function hasActivatableGraveCard(state, legalActions, playerIndex) {
 export { createTurnClock, resetTurnTimer, tickTurnClock, getActiveBattleTarget, getChainLinkBadges, isChainToggleOn };
 
 const CHAIN_ACTION_TYPES = new Set([
-  'ACTIVATE_EFFECT', 'SELECT_COST_DISCARD', 'SELECT_COST_TRIBUTE', 'SELECT_TARGET', 'PASS_CHAIN',
-  'ACCEPT_TRIGGER', 'DECLINE_TRIGGER', 'SELECT_SEARCH',
-  'SELECT_EFFECT_DISCARD', 'SELECT_HAND_SUMMON', 'SELECT_POSITION', 'SKIP_PENDING'
+  'ACTIVATE_EFFECT', 'SELECT_COST_DISCARD', 'SELECT_COST_TRIBUTE', 'SELECT_COST_FIELD_GRAVE', 'SELECT_TARGET', 'PASS_CHAIN',
+  'ACCEPT_TRIGGER', 'DECLINE_TRIGGER', 'SELECT_SEARCH', 'SELECT_EFFECT_DISCARD', 'SELECT_HAND_SUMMON', 'SELECT_POSITION', 'SKIP_PENDING'
 ]);
 
-const SPECIAL_SUMMON_PENDING_TYPES = new Set([
-  'SELECT_FUSION_MONSTER', 'SELECT_FUSION_MATERIAL', 'SELECT_RITUAL_TRIBUTE'
-]);
+const SPECIAL_SUMMON_PENDING_TYPES = new Set(['SELECT_FUSION_MONSTER', 'SELECT_FUSION_MATERIAL', 'SELECT_RITUAL_MONSTER', 'SELECT_RITUAL_TRIBUTE']);
 
 export function applyAction(state, action) {
   const check = validateAction(state, action);
@@ -167,6 +139,15 @@ export function applyAction(state, action) {
 
   const nextState = cloneState(state);
   const events = [];
+
+  if (action.type === 'MATCH_TIME_OVER') {
+    const lp0 = nextState.players[0].lp, lp1 = nextState.players[1].lp;
+    const winner = lp0 === lp1 ? 'DRAW' : (lp0 > lp1 ? 0 : 1);
+    nextState.winner = winner; nextState.winReason = 'TIME_LIMIT_LP'; nextState.pending = null; nextState.pendingPrompt = null;
+    events.push({ type: 'MATCH_TIME_OVER', lp0, lp1, winner });
+    events.push({ type: 'GAME_OVER', winner, reason: 'TIME_LIMIT_LP' });
+    return { state: nextState, events };
+  }
 
   if (action.type === 'TIMEOUT_LOSS') {
     const winner = 1 - action.player;
@@ -271,6 +252,18 @@ export function applyAction(state, action) {
         break;
       case 'ROLL_DICE':
         resolveDiceRollPending(nextState, effectiveAction, events, { getMonsters: (s, side, act) => s.players[side === 'opp' ? 1 - act : act].monsters, getStats: getEffectiveStats });
+        continueChainResolution(nextState, events);
+        break;
+      case 'FLIP_COIN':
+        resolveCoinFlipPending(nextState, effectiveAction, events, {
+          getOppMonsters: (s, act) => s.players[1 - act].monsters,
+          getSelfMonsters: (s, act) => s.players[act].monsters,
+          destroyOppMonster: (s, act, sl, evs) => sendMonsterToGrave(s, 1 - act, sl, evs, 'EFFECT'),
+          destroySelfMonster: (s, act, sl, evs) => sendMonsterToGrave(s, act, sl, evs, 'EFFECT'),
+          specialSummonExtra: (s, act, card, evs) => specialSummonCard(s, act, card, 'extra', 'ATK', evs),
+          getStats: getEffectiveStats,
+          damageSelf: (s, act, amt, evs) => { const pl = s.players[act], b = pl.lp; pl.lp = Math.max(0, b - amt); evs.push({ type: 'LP_CHANGED', player: act, delta: -amt, before: b, lp: pl.lp, reason: 'EFFECT_DAMAGE' }); checkVictoryByLP(s, evs); }
+        });
         continueChainResolution(nextState, events);
         break;
       default:

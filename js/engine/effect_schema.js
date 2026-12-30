@@ -36,6 +36,7 @@ export function normalizeFilter(filter) {
 
   if (typeof filter.element === 'string') out.element = filter.element;
   if (typeof filter.tribe === 'string') out.tribe = filter.tribe;
+  if (Array.isArray(filter.tribes) && filter.tribes.length > 0) out.tribes = [...new Set(filter.tribes.filter((x) => typeof x === 'string'))];
   if (typeof filter.archetype === 'string') out.archetype = filter.archetype;
   if (Number.isFinite(filter.maxLevel)) out.maxLevel = filter.maxLevel;
   if (Number.isFinite(filter.maxAtk)) out.maxAtk = filter.maxAtk;
@@ -54,6 +55,9 @@ export function normalizeTargetSpec(spec) {
     excludeSelf: Boolean(spec.excludeSelf),
     optional: Boolean(spec.optional),
     noDuplicateSpellBuff: Boolean(spec.noDuplicateSpellBuff),
+    maxAtkOppLp: Boolean(spec.maxAtkOppLp),
+    origAtkLessThanSourceAtk: Boolean(spec.origAtkLessThanSourceAtk),
+    usedAsFusionMaterial: Boolean(spec.usedAsFusionMaterial),
     ...(spec.position ? { position: spec.position } : {}),
     ...(Number.isFinite(spec.maxAtk) ? { maxAtk: spec.maxAtk } : {}),
     ...(filter || {})
@@ -76,7 +80,8 @@ export function normalizeEffect(effect, cardDef = null) {
     damageStepOk: Boolean(effect.damageStepOk),
     oncePerTurn: Boolean(effect.oncePerTurn),
     mandatory: Boolean(effect.mandatory),
-    requireAllTargets: Boolean(effect.requireAllTargets || (targets.length > 0 && targets.every((t) => !t.optional))),
+    allowZeroTargets: Boolean(effect.allowZeroTargets),
+    requireAllTargets: Boolean(effect.requireAllTargets || (!effect.allowZeroTargets && targets.length > 0 && targets.every((t) => !t.optional))),
     targets,
     do: ops
   };
@@ -96,10 +101,7 @@ export function matchesNormalizedFilter(cardDef, rawFilter) {
   if (f.excludeIds && f.excludeIds.includes(cardDef.id)) return false;
   if (f.kinds && !f.kinds.includes(cardDef.kind)) return false;
   if (f.subs && !f.subs.some((s) => (cardDef.sub || []).includes(s))) return false;
-  if (f.element && cardDef.element !== f.element) return false;
-  if (f.tribe && !(cardDef.tribe || []).includes(f.tribe)) return false;
-  if (f.archetype && cardDef.archetype !== f.archetype) return false;
-  if (Number.isFinite(f.maxLevel) && (cardDef.level || 99) > f.maxLevel) return false;
+  if ((f.element && cardDef.element !== f.element) || (f.tribe && !(cardDef.tribe || []).includes(f.tribe)) || (f.tribes && !f.tribes.some((t) => (cardDef.tribe || []).includes(t))) || (f.archetype && cardDef.archetype !== f.archetype) || (Number.isFinite(f.maxLevel) && (cardDef.level || 99) > f.maxLevel)) return false;
   return true;
 }
 
@@ -133,7 +135,7 @@ export function sumCardModifiers(modifiers) {
   let atk = 0, defense = 0, piercing = false;
   const seenSpellBuffIds = new Set();
   for (const mod of modifiers || []) {
-    const isSpellBuff = mod?.sourceKind === 'spell' && ((mod.atk || 0) > 0 || (mod.def || 0) > 0);
+    const isSpellBuff = !mod?.stackable && mod?.sourceKind === 'spell' && ((mod.atk || 0) > 0 || (mod.def || 0) > 0);
     if (isSpellBuff && mod.sourceCardId) {
       if (seenSpellBuffIds.has(mod.sourceCardId)) continue;
       seenSpellBuffIds.add(mod.sourceCardId);
@@ -172,6 +174,14 @@ export function computeContinuousStatBonus(state, card, def, ctrl, getCardDefFn)
           }
         }
         atk += cnt * (op.atkPerCard || 0); defense += cnt * (op.defPerCard || 0);
+      } else if (op.op === 'graveArchetypeCountStat' && op.scope === 'self') {
+        const sides = op.side === 'self' ? [ctrl] : op.side === 'opp' ? [1 - ctrl] : [0, 1];
+        let cnt = 0;
+        for (const p of sides) for (const g of state.players[p].grave || []) {
+          const gd = getCardDefFn(g.id);
+          if (gd?.archetype === op.archetype && (!op.kind || gd.kind === op.kind)) cnt += 1;
+        }
+        atk += cnt * (op.atkPerCard || 0); defense += cnt * (op.defPerCard || 0);
       } else if (op.op === 'fieldAndGraveCountStat' && op.scope === 'self') {
         const sides = op.side === 'self' ? [ctrl] : op.side === 'opp' ? [1 - ctrl] : [0, 1];
         let cnt = 0;
@@ -190,7 +200,8 @@ export function computeContinuousStatBonus(state, card, def, ctrl, getCardDefFn)
     const auras = [...state.players[p].spells.filter(Boolean), state.players[p].field].filter((c) => c && c.faceUp);
     for (const ac of auras) {
       const acDef = getCardDefFn(ac.id);
-      if (trapLocked && acDef?.kind === 'trap') continue;
+      if ((trapLocked || def.trapImmune) && acDef?.kind === 'trap') continue;
+      if (ac.boundTargetUid === card.uid && Number.isFinite(acDef?.boundAtkDelta)) atk += acDef.boundAtkDelta;
       const isSpell = acDef?.kind === 'spell';
       for (const eff of normalizeCardEffects(acDef)) {
         for (const op of eff.do) {
@@ -198,7 +209,8 @@ export function computeContinuousStatBonus(state, card, def, ctrl, getCardDefFn)
             const matchSelf = op.scope === 'allSelfMonsters' && p === ctrl;
             const matchOpp = op.scope === 'allOppMonsters' && p !== ctrl;
             const matchArch = op.scope === 'archetype' && p === ctrl && def.archetype === op.archetype;
-            if (!matchSelf && !matchOpp && !matchArch) continue;
+            const matchEl = op.scope === 'allElementMonsters' && def.element === op.element;
+            if (!matchSelf && !matchOpp && !matchArch && !matchEl) continue;
             const isBuff = isSpell && ((op.atk || 0) > 0 || (op.def || 0) > 0);
             if (isBuff) { if (seenSpellBuffIds.has(ac.id)) continue; seenSpellBuffIds.add(ac.id); }
             atk += op.atk || 0; defense += op.def || 0;
@@ -234,9 +246,10 @@ export function checkNormalizedCondition(state, playerIndex, rawEffect, sourceCa
   if (cond.minSelfFaceUpMonsters && self.monsters.filter((m) => m && m.faceUp).length < cond.minSelfFaceUpMonsters) return false;
   if (cond.minOppMonsters && (!opp || opp.monsters.filter(Boolean).length < cond.minOppMonsters)) return false;
   if (cond.minOppFaceUpMonsters && (!opp || opp.monsters.filter((m) => m && m.faceUp).length < cond.minOppFaceUpMonsters)) return false;
-  if (cond.noNormalSummonUsed && state.active === playerIndex && self.normalSummonUsed) return false;
-  if (Number.isFinite(cond.minSelfLp) && self.lp < cond.minSelfLp) return false;
-  if (Number.isFinite(cond.minEmptyMonsterSlots) && self.monsters.filter((m) => m === null).length < cond.minEmptyMonsterSlots) return false;
+  if (cond.minOppSpellTraps && (!opp || (opp.spells.filter(Boolean).length + (opp.field ? 1 : 0)) < cond.minOppSpellTraps)) return false;
+  if ((cond.oppTurnOnly && state.active === playerIndex) || (cond.phase && state.phase !== cond.phase) || (cond.noBattleConducted && state.battlePhaseConductedThisTurn) || (cond.noNormalSummonUsed && state.active === playerIndex && self.normalSummonUsed)) return false;
+  if (cond.noMonsterSummonedThisTurn && (state.summonedMonsterThisTurn?.[playerIndex] || state.summonLockedThisTurn?.[playerIndex])) return false;
+  if ((Number.isFinite(cond.minSelfLp) && self.lp < cond.minSelfLp) || (Number.isFinite(cond.minEmptyMonsterSlots) && self.monsters.filter((m) => m === null).length < cond.minEmptyMonsterSlots)) return false;
   if (cond.hasBoundTarget) {
     const bUid = sourceCard?.boundTargetUid;
     const exists = bUid && state.players.some((pl) => (pl.monsters || []).some((m) => m && m.uid === bUid && m.faceUp));
@@ -271,7 +284,7 @@ export function checkNormalizedCondition(state, playerIndex, rawEffect, sourceCa
   if (cond.targetArchetype && (!context.targetId || getCardDefFn(context.targetId)?.archetype !== cond.targetArchetype)) return false;
   if (cond.respondKind) {
     const top = state.chain[state.chain.length - 1];
-    if (!top || top.player === playerIndex) return false;
+    if (!top || (!cond.respondAnySide && top.player === playerIndex)) return false;
     if (cond.respondKind !== 'any' && getCardDefFn(top.cardId)?.kind !== cond.respondKind) return false;
   }
   return true;

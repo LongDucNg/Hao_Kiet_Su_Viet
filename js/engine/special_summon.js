@@ -1,8 +1,9 @@
 // Logic Triệu hồi Dung hợp (Extra Deck) và Triệu hồi Nghi lễ (Ritual) qua state.pending
 
 import { getCardDef } from '../data/cards.js';
-import { checkVictoryByLP, findFieldCard, sendMonsterToGrave } from './state.js';
+import { banishCard, checkVictoryByLP, findFieldCard, sendMonsterToGrave } from './state.js';
 import { triggerCoffinSellers } from './board_hooks.js';
+import { canSummonMiracleFusion, getValidMiracleMaterials } from './card_mechanics.js';
 
 function getAvailableMonsterSources(player, excludeUid = null) {
   const sources = [];
@@ -49,6 +50,25 @@ export function canPerformFusion(state, playerIndex) {
   return getSummonableFusions(state, playerIndex).length > 0;
 }
 
+export function getSummonableMiracleFusions(state, playerIndex, archetype) {
+  const pl = state.players[playerIndex];
+  return pl.extra.filter((c) => {
+    const d = getCardDef(c.id);
+    return d && (!archetype || d.archetype === archetype) && canSummonMiracleFusion(pl.monsters, pl.grave, d);
+  });
+}
+
+export function canPerformMiracleFusion(state, playerIndex, archetype) {
+  return getSummonableMiracleFusions(state, playerIndex, archetype).length > 0;
+}
+
+export function startMiracleFusionPending(state, playerIndex, archetype, events) {
+  const fusions = getSummonableMiracleFusions(state, playerIndex, archetype);
+  if (fusions.length === 0) return;
+  state.pending = { type: 'SELECT_FUSION_MONSTER', player: playerIndex, miracleMode: true, candidates: fusions.map((c) => ({ uid: c.uid, id: c.id })) };
+  events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
+}
+
 function canReachRitualLevel(sources, startIdx, currentSum, minLevel, requiredLevel, needFieldSlot, usedField) {
   if (currentSum >= requiredLevel) {
     return (currentSum - minLevel < requiredLevel) && (!needFieldSlot || usedField);
@@ -61,11 +81,12 @@ function canReachRitualLevel(sources, startIdx, currentSum, minLevel, requiredLe
   return canReachRitualLevel(sources, startIdx + 1, currentSum, minLevel, requiredLevel, needFieldSlot, usedField);
 }
 
-export function canPerformRitual(state, playerIndex, ritualMonsterId) {
+export function canPerformRitual(state, playerIndex, ritualMonsterIdOrList) {
+  if (Array.isArray(ritualMonsterIdOrList)) return ritualMonsterIdOrList.some((id) => canPerformRitual(state, playerIndex, id));
   const player = state.players[playerIndex];
-  const ritualCard = player.hand.find((c) => c.id === ritualMonsterId);
+  const ritualCard = player.hand.find((c) => c.id === ritualMonsterIdOrList);
   if (!ritualCard) return false;
-  const def = getCardDef(ritualMonsterId);
+  const def = getCardDef(ritualMonsterIdOrList);
   if (!def || !Number.isFinite(def.level)) return false;
   const sources = getAvailableMonsterSources(player, ritualCard.uid);
   const needFieldSlot = !player.monsters.some((m) => m === null);
@@ -135,21 +156,22 @@ export function startFusionSummonPending(state, playerIndex, events) {
   events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
 }
 
-export function startRitualSummonPending(state, playerIndex, ritualMonsterId, events) {
+export function startRitualSummonPending(state, playerIndex, ritualMonsterIdOrList, events) {
+  const ids = Array.isArray(ritualMonsterIdOrList) ? ritualMonsterIdOrList : [ritualMonsterIdOrList];
   const player = state.players[playerIndex];
-  const ritualCard = player.hand.find((c) => c.id === ritualMonsterId);
-  if (!ritualCard || !canPerformRitual(state, playerIndex, ritualMonsterId)) return;
-  const def = getCardDef(ritualMonsterId);
-  const pending = {
-    type: 'SELECT_RITUAL_TRIBUTE',
-    player: playerIndex,
-    monsterUid: ritualCard.uid,
-    monsterId: ritualCard.id,
-    requiredLevel: def.level,
-    currentLevel: 0,
-    minSelectedLevel: null,
-    selectedUids: []
-  };
+  const summonable = [];
+  for (const id of ids) {
+    const rc = player.hand.find((c) => c.id === id);
+    if (rc && canPerformRitual(state, playerIndex, id)) summonable.push({ uid: rc.uid, id: rc.id, level: getCardDef(id)?.level || 0 });
+  }
+  if (summonable.length === 0) return;
+  if (summonable.length > 1) {
+    state.pending = { type: 'SELECT_RITUAL_MONSTER', player: playerIndex, candidates: summonable };
+    events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
+    return;
+  }
+  const pick = summonable[0];
+  const pending = { type: 'SELECT_RITUAL_TRIBUTE', player: playerIndex, monsterUid: pick.uid, monsterId: pick.id, requiredLevel: pick.level, currentLevel: 0, minSelectedLevel: null, selectedUids: [] };
   pending.candidates = getValidRitualTributeCandidates(state, pending);
   state.pending = pending;
   events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
@@ -158,15 +180,10 @@ export function startRitualSummonPending(state, playerIndex, ritualMonsterId, ev
 export function getSpecialSummonPendingActions(state, playerIndex) {
   const p = state.pending;
   if (!p || p.player !== playerIndex) return [];
-  if (p.type === 'SELECT_FUSION_MONSTER') {
-    return (p.candidates || []).map((c) => ({ type: 'SELECT_FUSION_MONSTER', player: playerIndex, fusionUid: c.uid }));
-  }
-  if (p.type === 'SELECT_FUSION_MATERIAL') {
-    return (p.candidates || []).map((c) => ({ type: 'SELECT_FUSION_MATERIAL', player: playerIndex, materialUid: c.uid }));
-  }
-  if (p.type === 'SELECT_RITUAL_TRIBUTE') {
-    return (p.candidates || []).map((c) => ({ type: 'SELECT_RITUAL_TRIBUTE', player: playerIndex, tributeUid: c.uid }));
-  }
+  if (p.type === 'SELECT_FUSION_MONSTER') return (p.candidates || []).map((c) => ({ type: 'SELECT_FUSION_MONSTER', player: playerIndex, fusionUid: c.uid }));
+  if (p.type === 'SELECT_FUSION_MATERIAL') return (p.candidates || []).map((c) => ({ type: 'SELECT_FUSION_MATERIAL', player: playerIndex, materialUid: c.uid }));
+  if (p.type === 'SELECT_RITUAL_MONSTER') return (p.candidates || []).map((c) => ({ type: 'SELECT_RITUAL_MONSTER', player: playerIndex, monsterUid: c.uid }));
+  if (p.type === 'SELECT_RITUAL_TRIBUTE') return (p.candidates || []).map((c) => ({ type: 'SELECT_RITUAL_TRIBUTE', player: playerIndex, tributeUid: c.uid }));
   return [];
 }
 
@@ -175,6 +192,7 @@ function sendMaterialToGrave(state, playerIndex, uid, reason, events) {
   const hIdx = player.hand.findIndex((c) => c.uid === uid);
   if (hIdx !== -1) {
     const [card] = player.hand.splice(hIdx, 1);
+    card.usedAsFusionMaterial = (reason === 'FUSION_MATERIAL');
     player.grave.push(card);
     events.push({ type: 'CARD_SENT_TO_GRAVE', player: playerIndex, owner: card.owner, zone: 'hand', cardUid: card.uid, cardId: card.id, reason });
     if (getCardDef(card.id)?.kind === 'monster') triggerCoffinSellers(state, card.owner, events, checkVictoryByLP);
@@ -203,17 +221,24 @@ export function handleSpecialSummonPending(state, action, events) {
   const p = state.pending;
   const pl = state.players[action.player];
 
+  if (action.type === 'SELECT_RITUAL_MONSTER') {
+    const chosen = (p.candidates || []).find((c) => c.uid === action.monsterUid);
+    const pending = { type: 'SELECT_RITUAL_TRIBUTE', player: action.player, monsterUid: chosen.uid, monsterId: chosen.id, requiredLevel: chosen.level, currentLevel: 0, minSelectedLevel: null, selectedUids: [] };
+    pending.candidates = getValidRitualTributeCandidates(state, pending);
+    state.pending = pending;
+    events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
+    return;
+  }
+
   if (action.type === 'SELECT_FUSION_MONSTER') {
     const card = pl.extra.find((c) => c.uid === action.fusionUid);
     const nextPending = {
-      type: 'SELECT_FUSION_MATERIAL',
-      player: action.player,
-      fusionUid: card.uid,
-      fusionId: card.id,
-      materialsNeeded: (getCardDef(card.id).materials || []).slice(),
-      selectedUids: []
+      type: 'SELECT_FUSION_MATERIAL', player: action.player, fusionUid: card.uid, fusionId: card.id,
+      miracleMode: Boolean(p.miracleMode), materialsNeeded: (getCardDef(card.id).materials || []).slice(), selectedUids: []
     };
-    nextPending.candidates = getValidFusionMaterialUids(state, nextPending);
+    nextPending.candidates = nextPending.miracleMode
+      ? getValidMiracleMaterials(pl.monsters, pl.grave, getCardDef(card.id), [])
+      : getValidFusionMaterialUids(state, nextPending);
     state.pending = nextPending;
     events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
     return;
@@ -223,13 +248,18 @@ export function handleSpecialSummonPending(state, action, events) {
     const selectedUids = [...p.selectedUids, action.materialUid];
     if (selectedUids.length < p.materialsNeeded.length) {
       const nextPending = { ...p, selectedUids };
-      nextPending.candidates = getValidFusionMaterialUids(state, nextPending);
+      nextPending.candidates = p.miracleMode
+        ? getValidMiracleMaterials(pl.monsters, pl.grave, getCardDef(p.fusionId), selectedUids)
+        : getValidFusionMaterialUids(state, nextPending);
       state.pending = nextPending;
       events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
       return;
     }
     state.pending = null;
-    for (const uid of selectedUids) sendMaterialToGrave(state, action.player, uid, 'FUSION_MATERIAL', events);
+    for (const uid of selectedUids) {
+      if (p.miracleMode) banishCard(state, uid, events, 'FUSION_MATERIAL');
+      else sendMaterialToGrave(state, action.player, uid, 'FUSION_MATERIAL', events);
+    }
     const eIdx = pl.extra.findIndex((c) => c.uid === p.fusionUid);
     const [fusionCard] = pl.extra.splice(eIdx, 1);
     placeSpecialMonster(state, action.player, fusionCard, 'FUSION', 'extra', events);

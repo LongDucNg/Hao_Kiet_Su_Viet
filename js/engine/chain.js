@@ -8,6 +8,7 @@ import { collectEventTriggers, getCardBaseSpeed, getChainResponseActions, getSpe
 import { isTrapLocked, triggerCoffinSellers } from './board_hooks.js';
 import { applyPositionChoice } from './position_pending.js';
 import { openPostSearchNonPieceDiscardIfNeeded } from './exodia_rules.js';
+import { consumeSoulExchangeUid, tryNegateByBigShieldGardna } from './card_mechanics.js';
 
 export { getSpellTrapLegalActions, isPermanentSpellTrap };
 
@@ -35,7 +36,7 @@ function placeOrFlipSpellTrap(state, playerIndex, activation, events) {
   return loc?.card || null;
 }
 
-function payActivationCosts(state, playerIndex, effect, activation, discardUids, tributeUids, events) {
+function payActivationCosts(state, playerIndex, effect, activation, discardUids, tributeUids, events, fieldGraveUids = []) {
   const player = state.players[playerIndex];
   if (effect?.cost?.lp) {
     const before = player.lp; player.lp = Math.max(0, before - effect.cost.lp);
@@ -48,7 +49,13 @@ function payActivationCosts(state, playerIndex, effect, activation, discardUids,
     if (getCardDef(card.id)?.kind === 'monster') triggerCoffinSellers(state, card.owner, events, checkVictoryByLP);
   }
   for (const uid of [...(tributeUids || []), ...(effect?.cost?.tributeSelf ? [activation.cardUid] : [])]) {
-    const loc = findFieldCard(state, uid); if (loc?.zone === 'monsters') sendMonsterToGrave(state, loc.playerIndex, loc.slot, events, 'TRIBUTE');
+    const loc = findFieldCard(state, uid);
+    if (loc?.zone === 'monsters') { sendMonsterToGrave(state, loc.playerIndex, loc.slot, events, 'TRIBUTE'); consumeSoulExchangeUid(state, uid); }
+  }
+  for (const uid of fieldGraveUids || []) {
+    const loc = findFieldCard(state, uid);
+    if (loc?.zone === 'monsters') sendMonsterToGrave(state, loc.playerIndex, loc.slot, events, 'COST');
+    else if (loc) sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'COST');
   }
 }
 export function offerChainResponse(state, activator, lastSpeed, context, events) {
@@ -76,13 +83,9 @@ function advanceTargetSelection(state, activation, specs, specIdx, selectedUids,
   const effect = getActivationEffect(getCardDef(activation.cardId), activation.effectIndex);
   const isRevive = (effect?.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster');
   for (let i = specIdx; i < specs.length; i++) {
-    const valid = getValidTargets(state, activation.player, specs[i], activation.cardUid, isRevive).map((t) => t.uid);
-    const count = specs[i].count || 1;
+    const valid = getValidTargets(state, activation.player, specs[i], activation.cardUid, isRevive).map((t) => t.uid), count = specs[i].count || 1;
     if (valid.length >= count) {
-      state.pending = {
-        type: 'SELECT_TARGET', player: activation.player, activation,
-        specs, specIdx: i, validTargetUids: valid, count, currentSpecSelected: [], selectedUids, batch
-      };
+      state.pending = { type: 'SELECT_TARGET', player: activation.player, activation, specs, specIdx: i, validTargetUids: valid, count, currentSpecSelected: [], selectedUids, batch };
       events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
       return;
     }
@@ -92,42 +95,31 @@ function advanceTargetSelection(state, activation, specs, specIdx, selectedUids,
   else offerChainResponse(state, link.player, link.speed, activation.context || {}, events);
 }
 
-function continueActivationAfterCost(state, activation, discardUids, events, batch = null, tributeUids = []) {
-  const def = getCardDef(activation.cardId);
-  const effect = getActivationEffect(def, activation.effectIndex);
+function continueActivationAfterCost(state, activation, discardUids, events, batch = null, tributeUids = [], fieldGraveUids = []) {
+  const def = getCardDef(activation.cardId), effect = getActivationEffect(def, activation.effectIndex);
   if (def.kind === 'spell' || def.kind === 'trap') placeOrFlipSpellTrap(state, activation.player, activation, events);
-  payActivationCosts(state, activation.player, effect, activation, discardUids, tributeUids, events);
+  payActivationCosts(state, activation.player, effect, activation, discardUids, tributeUids, events, fieldGraveUids);
   if (state.winner !== null) return;
   advanceTargetSelection(state, activation, getTargetSpecs(effect), 0, [], batch, events);
 }
 
 function resumeTriggerBatch(state, batch, events) {
   while (batch.mandatory.length > 0) {
-    const trig = batch.mandatory.shift();
-    const eff = getActivationEffect(getCardDef(trig.cardId), trig.effectIndex);
-    const specs = getTargetSpecs(eff);
-    if (specs.length > 0) {
-      advanceTargetSelection(state, { ...trig, context: trig.context || {} }, specs, 0, [], batch, events);
-      return;
-    }
+    const trig = batch.mandatory.shift(), specs = getTargetSpecs(getActivationEffect(getCardDef(trig.cardId), trig.effectIndex));
+    if (specs.length > 0) { advanceTargetSelection(state, { ...trig, context: trig.context || {} }, specs, 0, [], batch, events); return; }
     addLinkOnly(state, trig, [], events);
   }
   if (batch.optional.length > 0) {
     const next = batch.optional.shift();
     state.pending = { type: 'CONFIRM_TRIGGER', player: next.player, trigger: next, batch, responseContext: batch.responseContext };
-    events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
-    return;
+    events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return;
   }
-  const lastSpeed = state.chain.length > 0 ? state.chain[state.chain.length - 1].speed : 1;
-  offerChainResponse(state, batch.actorPlayer, lastSpeed, batch.responseContext, events);
+  offerChainResponse(state, batch.actorPlayer, state.chain.length > 0 ? state.chain[state.chain.length - 1].speed : 1, batch.responseContext, events);
 }
 
 export function startChainResolution(state, events) {
   if (state.chain.length === 0) return;
-  state.resolvingChain = state.chain.slice();
-  state.resolvingIndex = state.resolvingChain.length - 1;
-  state.resolvingOpIndex = 0;
-  state.chain = [];
+  state.resolvingChain = state.chain.slice(); state.resolvingIndex = state.resolvingChain.length - 1; state.resolvingOpIndex = 0; state.chain = [];
   events.push({ type: 'CHAIN_RESOLVING', length: state.resolvingChain.length });
   continueChainResolution(state, events);
 }
@@ -153,6 +145,9 @@ function flushPostChainTriggers(state, events) {
   if (state.pendingTributedCards?.length > 0) {
     postTriggers.push(...collectEventTriggers(state, 'tributed', { tributedCards: state.pendingTributedCards.splice(0) }));
   }
+  if (state.pendingFlippedCards?.length > 0) {
+    for (const fc of state.pendingFlippedCards.splice(0)) postTriggers.push(...collectEventTriggers(state, 'flip', { sourceUid: fc.cardUid }));
+  }
   if (postTriggers.length > 0 || openEmpty) openCombinedTriggersWindow(state, postTriggers, respActor, respCtx, events, openEmpty);
 }
 
@@ -161,7 +156,7 @@ export function continueChainResolution(state, events) {
     const link = state.resolvingChain[state.resolvingIndex];
     const linkDef = getCardDef(link.cardId);
     const effect = getActivationEffect(linkDef, link.effectIndex);
-    if (link.negated || (linkDef?.kind === 'trap' && isTrapLocked(state))) {
+    if (link.negated || (linkDef?.kind === 'trap' && isTrapLocked(state)) || (state.resolvingOpIndex === 0 && tryNegateByBigShieldGardna(state, link, events, findFieldCard, false))) {
       if (!link.negated) events.push({ type: 'CHAIN_LINK_NEGATED', player: link.player, targetLinkNumber: link.linkNumber, cardId: link.cardId });
       state.resolvingIndex -= 1; state.resolvingOpIndex = 0; continue;
     }
@@ -183,7 +178,7 @@ export function continueChainResolution(state, events) {
     const def = getCardDef(link.cardId);
     if ((def?.kind === 'spell' || def?.kind === 'trap') && !isPermanentSpellTrap(def)) {
       const loc = findFieldCard(state, link.cardUid);
-      if (loc && (loc.zone === 'spells' || loc.zone === 'field')) sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'RESOLVED');
+      if (loc && (loc.zone === 'spells' || loc.zone === 'field') && !(loc.card.swordsTurnsLeft > 0)) sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'RESOLVED');
     }
   }
   state.resolvingChain = null; state.resolvingIndex = -1; state.resolvingOpIndex = 0;
@@ -233,6 +228,7 @@ export function handleChainAction(state, action, events) {
     const activation = { ...action, cardId: card.id, context: prev ? (prev.context || {}) : {} };
     if (effect?.cost?.discard && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_DISCARD', player: action.player, activation, count: effect.cost.discard, selectedUids: [], previousPending: prev }); return; }
     if (effect?.cost?.tributeMonsters && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_TRIBUTE', player: action.player, activation, count: effect.cost.tributeMonsters, excludeUid: effect.cost.excludeSelf ? card.uid : null, maxAtk: effect.cost.maxAtk ?? null, selectedUids: [], previousPending: prev }); return; }
+    if (effect?.cost?.sendOtherFieldCardToGrave && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_FIELD_GRAVE', player: action.player, activation, count: effect.cost.sendOtherFieldCardToGrave, excludeUid: card.uid, selectedUids: [], previousPending: prev }); return; }
     continueActivationAfterCost(state, activation, [], events);
   } else if (action.type === 'SELECT_COST_DISCARD') {
     const selected = [...p.selectedUids, action.cardUid];
@@ -242,6 +238,10 @@ export function handleChainAction(state, action, events) {
     const selected = [...p.selectedUids, action.targetUid];
     if (selected.length < p.count) { state.pending = { ...p, selectedUids: selected }; return; }
     state.pending = null; continueActivationAfterCost(state, p.activation, [], events, p.batch || null, selected);
+  } else if (action.type === 'SELECT_COST_FIELD_GRAVE') {
+    const selected = [...p.selectedUids, action.targetUid];
+    if (selected.length < p.count) { state.pending = { ...p, selectedUids: selected }; return; }
+    state.pending = null; continueActivationAfterCost(state, p.activation, [], events, p.batch || null, [], selected);
   } else if (action.type === 'SELECT_TARGET') {
     const specSel = [...(p.currentSpecSelected || []), action.targetUid], allSel = [...p.selectedUids, action.targetUid];
     if (specSel.length < p.count) { state.pending = { ...p, currentSpecSelected: specSel, selectedUids: allSel }; return; }

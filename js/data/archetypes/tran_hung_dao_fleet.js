@@ -70,11 +70,11 @@ export const TRAN_HUNG_DAO_FLEET_CARDS = Object.freeze([
   {
     id: 'thuy_tran_coc_ngam', name: 'Thủy Trận Cọc Ngầm', kind: 'trap', sub: ['normal'], archetype: 'tran_hung_dao_fleet',
     art: 'assets/cards/thuy_tran_coc_ngam.jpg',
-    text: 'Bẫy Thường (mỗi lượt 1 lần): Khi địch Triệu hồi Đặc biệt quái: giảm 500 ATK quái đó đến hết lượt.',
+    text: 'Bẫy Thường (mỗi lượt 1 lần): Khi địch Triệu hồi Đặc biệt quái: giảm 1000 ATK quái đó đến hết lượt.',
     effects: [{
       on: 'oppSummon', speed: 2, oncePerTurn: true,
       condition: { summonedKind: 'special', summonedFaceUp: true },
-      do: [{ op: 'modifyStat', scope: 'summoned', atk: -500, duration: 'endOfTurn' }]
+      do: [{ op: 'modifyStat', scope: 'summoned', atk: -1000, duration: 'endOfTurn' }]
     }]
   }
 ]);

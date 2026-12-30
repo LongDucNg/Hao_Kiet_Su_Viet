@@ -69,7 +69,7 @@ export function registerBattleCityDivineTests(test, assert) {
     assert.equal(getLegalActions(st, 0).some((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === keUid), false, 'Phép chọn mục tiêu không thể nhắm Thần Minh');
   });
 
-  test('GĐ2 Tản Viên (Obelisk): hiến 2 quái KHÁC, phá toàn bộ quái địch, trừ 4000 LP & cấm đánh lượt đó', () => {
+  test('GĐ2 Tản Viên (Obelisk): hiến 2 quái KHÁC, phá toàn bộ quái địch (không đốt 4000 LP) & cấm đánh lượt đó', () => {
     let st = makeState(['ky_binh_dai_viet'], ['ky_binh_dai_viet']);
     st.turn = 3;
     const ob = putMonster(st, 0, 0, 'tan_vien_son_thanh', 'ob_1');
@@ -92,7 +92,7 @@ export function registerBattleCityDivineTests(test, assert) {
     while (st.pending?.type === 'CHAIN_RESPONSE') st = applyAction(st, { type: 'PASS_CHAIN', player: st.pending.player }).state;
 
     assert.equal(st.players[1].monsters.filter(Boolean).length, 0, 'Phải phá toàn bộ quái địch (cả ngửa lẫn úp)');
-    assert.equal(st.players[1].lp, 4000, 'Phải gây đúng 4000 sát thương');
+    assert.equal(st.players[1].lp, 8000, 'Tản Viên đã bỏ đốt 4000 LP theo cân bằng mới');
     st = applyAction(st, { type: 'CHANGE_PHASE', player: 0, phase: 'BP' }).state;
     assert.equal(getLegalActions(st, 0).some((a) => a.type === 'DECLARE_ATTACK' && a.attackerUid === ob.uid), false, 'Tản Viên không được tấn công lượt đó');
   });

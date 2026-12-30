@@ -3,10 +3,12 @@
 import { getCardDef } from '../data/cards.js';
 import { canPayCost, checkEffectCondition, getEffectiveStats, getValidTargets, matchesCardFilter } from './effects.js';
 import { normalizeCardEffects, normalizeEffect } from './effect_schema.js';
-import { canPerformFusion, canPerformRitual, getSpecialSummonPendingActions } from './special_summon.js';
+import { canPerformFusion, canPerformMiracleFusion, canPerformRitual, getSpecialSummonPendingActions } from './special_summon.js';
 import { isTrapLocked } from './board_hooks.js';
 import { getSelectPositionLegalActions } from './position_pending.js';
 import { getExodiaPendingActions } from './exodia_rules.js';
+import { getCoinPendingActions } from './coin_rules.js';
+import { effectSummonsMonster, getActiveSoulExchangeMonsters, isSummonLockedThisTurn } from './card_mechanics.js';
 
 export function isPermanentSpellTrap(def) {
   if (!def) return false;
@@ -28,14 +30,15 @@ export function hasLegalResolutionTarget(state, playerIndex, rawEffect, sourceCa
   const effect = normalizeEffect(rawEffect, sourceCard ? getCardDef(sourceCard.id) : null);
   if (!effect) return false;
   const isRevive = (effect.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster');
-  if (effect.targets.length > 0) {
+  if (effect.targets.length > 0 && !effect.allowZeroTargets) {
     const checkSpec = (spec) => getValidTargets(state, playerIndex, spec, sourceCard?.uid, isRevive).length >= (spec.count || 1);
     const ok = effect.requireAllTargets ? effect.targets.every(checkSpec) : effect.targets.some(checkSpec);
     if (!ok) return false;
   }
   for (const op of effect.do || []) {
     if (op.mode === 'fusion' && !canPerformFusion(state, playerIndex)) return false;
-    if (op.mode === 'ritual' && !canPerformRitual(state, playerIndex, op.monsterId)) return false;
+    if (op.mode === 'miracleFusion' && !canPerformMiracleFusion(state, playerIndex, op.archetype)) return false;
+    if (op.mode === 'ritual' && !canPerformRitual(state, playerIndex, op.monsterIds || op.monsterId)) return false;
     if (op.op === 'specialSummon' && op.from === 'grave' && !state.players[playerIndex].monsters.some((m) => m === null)) return false;
     if (op.op === 'specialSummon' && op.from === 'hand' && (!state.players[playerIndex].monsters.some((m) => m === null) || !state.players[playerIndex].hand.some((c) => c.uid !== sourceCard?.uid && matchesCardFilter(getCardDef(c.id), op.filter)))) return false;
     if ((op.op === 'stealGraveMonster' || op.op === 'summonAsTrapMonster' || op.op === 'takeControl' || op.op === 'reviveSelfFromGrave') && !state.players[playerIndex].monsters.some((m) => m === null)) return false;
@@ -50,6 +53,7 @@ export function hasLegalResolutionTarget(state, playerIndex, rawEffect, sourceCa
 export function canActivateEffect(state, playerIndex, card, zone, effect, context = {}) {
   const def = getCardDef(card.id);
   if (!def || !effect) return false;
+  if (isSummonLockedThisTurn(state, playerIndex) && effectSummonsMonster(effect)) return false;
   if (!checkEffectCondition(state, playerIndex, effect, card, context)) return false;
   if (!canPayCost(state, playerIndex, effect.cost, card)) return false;
   if (!hasLegalResolutionTarget(state, playerIndex, effect, card)) return false;
@@ -120,10 +124,7 @@ export function collectEventTriggers(state, eventName, context = {}) {
       const def = getCardDef(item.cardId);
       (def?.effects || []).forEach((eff, effectIndex) => {
         if (eff.on === eventName && canActivateEffect(state, item.owner, { uid: item.cardUid, id: item.cardId }, 'grave', eff, context)) {
-          found.push({
-            player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1,
-            effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context
-          });
+          found.push({ player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1, effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context });
         }
       });
     }
@@ -145,10 +146,7 @@ export function collectEventTriggers(state, eventName, context = {}) {
       const def = getCardDef(item.cardId);
       (def?.effects || []).forEach((eff, effectIndex) => {
         if (eff.on === 'destroyed' && canActivateEffect(state, item.owner, { uid: item.cardUid, id: item.cardId }, 'grave', eff, context)) {
-          found.push({
-            player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1,
-            effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context
-          });
+          found.push({ player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1, effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context });
         }
       });
     }
@@ -178,10 +176,7 @@ export function collectEventTriggers(state, eventName, context = {}) {
           return;
         }
         if (canActivateEffect(state, p, c, zone, eff, context)) {
-          found.push({
-            player: p, cardUid: c.uid, cardId: c.id, zone, slot, effectIndex,
-            mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context
-          });
+          found.push({ player: p, cardUid: c.uid, cardId: c.id, zone, slot, effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context });
         }
       });
     }
@@ -206,9 +201,15 @@ export function getSpellTrapLegalActions(state, playerIndex) {
     }
     if (p.type === 'SELECT_COST_TRIBUTE') {
       const chosen = new Set(p.selectedUids);
-      const list = state.players[playerIndex].monsters
+      const list = [...state.players[playerIndex].monsters, ...getActiveSoulExchangeMonsters(state, playerIndex, false)]
         .filter((m) => m && m.uid !== p.excludeUid && !chosen.has(m.uid) && (!Number.isFinite(p.maxAtk) || (m.faceUp && getEffectiveStats(state, m).atk <= p.maxAtk)))
         .map((m) => ({ type: 'SELECT_COST_TRIBUTE', player: playerIndex, targetUid: m.uid }));
+      return [...list, { type: 'CANCEL_PENDING', player: playerIndex }];
+    }
+    if (p.type === 'SELECT_COST_FIELD_GRAVE') {
+      const pl = state.players[playerIndex], chosen = new Set(p.selectedUids);
+      const list = [...pl.monsters, ...pl.spells, pl.field].filter((c) => c && c.uid !== p.excludeUid && !chosen.has(c.uid))
+        .map((c) => ({ type: 'SELECT_COST_FIELD_GRAVE', player: playerIndex, targetUid: c.uid }));
       return [...list, { type: 'CANCEL_PENDING', player: playerIndex }];
     }
     if (p.type === 'SELECT_TARGET') {
@@ -219,6 +220,7 @@ export function getSpellTrapLegalActions(state, playerIndex) {
     if (p.type === 'SELECT_EFFECT_DISCARD') return state.players[playerIndex].hand.filter((c) => !p.excludeExodia || !getCardDef(c.id)?.exodiaPiece).map((c) => ({ type: 'SELECT_EFFECT_DISCARD', player: playerIndex, cardUid: c.uid }));
     if (p.type === 'ORDER_TOP_DECK') return getExodiaPendingActions(state, playerIndex);
     if (p.type === 'ROLL_DICE') return [{ type: 'ROLL_DICE', player: playerIndex }];
+    if (p.type === 'CHOOSE_COIN') return getCoinPendingActions(state, playerIndex);
     if (p.type === 'SELECT_HAND_SUMMON') {
       const list = p.cardUids.map((cardUid) => ({ type: 'SELECT_HAND_SUMMON', player: playerIndex, cardUid }));
       return p.optional ? [...list, { type: 'SKIP_PENDING', player: playerIndex }] : list;

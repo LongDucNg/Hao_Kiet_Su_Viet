@@ -1,9 +1,10 @@
 // Quản lý vòng đời 6 giai đoạn lượt chơi, rút bài, bỏ bài thừa và đổi lượt
 
 import { getCardDef } from '../data/cards.js';
-import { HAND_LIMIT, checkVictoryByLP, sendMonsterToGrave } from './state.js';
+import { HAND_LIMIT, checkVictoryByLP, sendMonsterToGrave, sendSpellOrFieldToGrave } from './state.js';
 import { triggerCoffinSellers } from './board_hooks.js';
 import { advanceDestinyBoardOnEndPhase } from './special_rules.js';
+import { isBattlePhaseLocked, shouldKeepModifierAtEndPhase, tickSwordsOnEndPhase } from './card_mechanics.js';
 
 function emitPhaseChange(state, phase, events, battleStep = null) {
   state.phase = phase;
@@ -51,10 +52,16 @@ export function clearEndOfTurnModifiers(state, events = []) {
       const monster = player.monsters[slot];
       if (!monster) continue;
       if (monster.destroyAtEndPhase) { sendMonsterToGrave(state, p, slot, events, 'EFFECT'); continue; }
-      if (Array.isArray(monster.modifiers)) monster.modifiers = monster.modifiers.filter((m) => m.duration !== 'endOfTurn');
+      if (Array.isArray(monster.modifiers)) monster.modifiers = monster.modifiers.filter((m) => shouldKeepModifierAtEndPhase(m, state.active));
       monster.cannotAttackThisTurn = false;
+      monster.attackedTargetUids = [];
     }
   }
+  state.handLevelReduction = {};
+  state.soulExchangeTargets = [];
+  state.battlePhaseLockedThisTurn = false;
+  state.battlePhaseConductedThisTurn = false;
+  tickSwordsOnEndPhase(state, state.active, events, sendSpellOrFieldToGrave, false);
   state.zoneProtections = (state.zoneProtections || []).filter((p) => p.duration !== 'endOfTurn');
   const temp = state.tempBanished || [];
   if (temp.length > 0) {
@@ -75,10 +82,12 @@ export function clearEndOfTurnModifiers(state, events = []) {
 
 function resetTurnFlags(state) {
   state.usedEffectsThisTurn = [];
+  state.summonedMonsterThisTurn = {};
+  state.summonLockedThisTurn = {};
   const activePlayer = state.players[state.active];
   activePlayer.normalSummonUsed = false;
   for (const monster of activePlayer.monsters) {
-    if (monster) { monster.attacked = false; monster.cannotAttackThisTurn = false; }
+    if (monster) { monster.attacked = false; monster.attackedTargetUids = []; monster.cannotAttackThisTurn = false; }
   }
 }
 
@@ -143,6 +152,7 @@ export function enterPhase(state, targetPhase, events) {
   }
 
   if (targetPhase === 'BP') {
+    state.battlePhaseConductedThisTurn = true;
     emitPhaseChange(state, 'BP', events, 'START');
     events.push({ type: 'BATTLE_STEP_CHANGE', step: 'START', turn: state.turn, active: state.active });
     return false;
@@ -205,7 +215,7 @@ export function getPhaseLegalActions(state, playerIndex) {
 
   if (state.phase === 'M1') {
     const actions = [];
-    if (state.turn > 1) actions.push({ type: 'CHANGE_PHASE', player: playerIndex, phase: 'BP' });
+    if (state.turn > 1 && !isBattlePhaseLocked(state)) actions.push({ type: 'CHANGE_PHASE', player: playerIndex, phase: 'BP' });
     actions.push({ type: 'CHANGE_PHASE', player: playerIndex, phase: 'EP' });
     return actions;
   }

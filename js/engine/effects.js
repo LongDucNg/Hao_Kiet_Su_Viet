@@ -4,7 +4,8 @@ import { getCardDef } from '../data/cards.js';
 import { shuffleArray } from './rng.js';
 import { PLAYER_COUNT, banishCard, checkVictoryByLP, destroyAttachedEquips, findFieldCard, sendMonsterToGrave, sendSpellOrFieldToGrave } from './state.js';
 import { drawCard } from './phases.js';
-import { startFusionSummonPending, startRitualSummonPending } from './special_summon.js';
+import { startFusionSummonPending, startMiracleFusionPending, startRitualSummonPending } from './special_summon.js';
+import { getActiveSoulExchangeMonsters, hasSameEquipAttached, isEquipSpellDef, markMonsterSummonedThisTurn } from './card_mechanics.js';
 import { checkNormalizedCondition, computeContinuousStatBonus, isProtectedFromDestruction, matchesNormalizedFilter, normalizeEffect, sumCardModifiers } from './effect_schema.js';
 import { executeExtendedOp, findAnyCardByUid, isImmuneToSpellTrap } from './effect_ops_ext.js';
 import { isTribeTargetProtected } from './board_hooks.js';
@@ -26,13 +27,13 @@ export function getEffectiveStats(state, card) {
   return { atk: Math.max(0, atk + bonus.atk), def: Math.max(0, defense + bonus.def), piercing: piercing || bonus.piercing };
 }
 
-export function matchesCardFilter(cardDef, filter) {
-  return matchesNormalizedFilter(cardDef, filter);
-}
+export const matchesCardFilter = (cardDef, filter) => matchesNormalizedFilter(cardDef, filter);
+export const checkEffectCondition = (state, playerIndex, effect, sourceCard, context = {}) => checkNormalizedCondition(state, playerIndex, effect, sourceCard, context, getCardDef);
 
 export function getValidTargets(state, playerIndex, spec, sourceUid = null, isRevive = false, sourceDef = null) {
   if (!spec) return [];
-  const srcDef = sourceDef || (sourceUid ? getCardDef(findAnyCardByUid(state, sourceUid)?.id) : null);
+  const srcCard = sourceUid ? findAnyCardByUid(state, sourceUid) : null;
+  const srcDef = sourceDef || (srcCard ? getCardDef(srcCard.id) : null);
   const sides = spec.side === 'self' ? [playerIndex] : spec.side === 'opp' ? [1 - playerIndex] : [0, 1];
   const out = [];
   for (const p of sides) {
@@ -41,9 +42,13 @@ export function getValidTargets(state, playerIndex, spec, sourceUid = null, isRe
       if (!m || (spec.excludeSelf && m.uid === sourceUid) || (spec.faceUp && !m.faceUp) || (spec.faceDown && m.faceUp) || (spec.position && m.position !== spec.position)) return;
       const mDef = getCardDef(m.id);
       if (isImmuneToSpellTrap(m, mDef, srcDef) || isTribeTargetProtected(state, m, mDef)) return;
+      if (isEquipSpellDef(srcDef) && hasSameEquipAttached(state, m, srcDef.id, false)) return;
       if (spec.noDuplicateSpellBuff && srcDef?.kind === 'spell' && m.modifiers.some((x) => x.sourceKind === 'spell' && x.sourceCardId === srcDef.id && ((x.atk || 0) > 0 || (x.def || 0) > 0))) return;
       if (!matchesNormalizedFilter(mDef, spec)) return;
-      if (Number.isFinite(spec.maxAtk) && getEffectiveStats(state, m).atk > spec.maxAtk) return;
+      const effAtk = getEffectiveStats(state, m).atk;
+      if (Number.isFinite(spec.maxAtk) && effAtk > spec.maxAtk) return;
+      if (spec.maxAtkOppLp && effAtk > pl.lp) return;
+      if (spec.origAtkLessThanSourceAtk && (!srcCard || (mDef?.atk ?? Infinity) >= getEffectiveStats(state, srcCard).atk)) return;
       out.push({ uid: m.uid, playerIndex: p, zone: 'monsters' });
     };
     const pushST = (s, zone) => {
@@ -63,15 +68,12 @@ export function getValidTargets(state, playerIndex, spec, sourceUid = null, isRe
       for (const g of pl.grave) {
         const gDef = getCardDef(g.id);
         if (isRevive && !isMonsterRevivable(g, gDef)) continue;
+        if (spec.usedAsFusionMaterial && !g.usedAsFusionMaterial) continue;
         if (matchesNormalizedFilter(gDef, spec)) out.push({ uid: g.uid, playerIndex: p, zone: 'grave' });
       }
     }
   }
   return out;
-}
-
-export function checkEffectCondition(state, playerIndex, effect, sourceCard, context = {}) {
-  return checkNormalizedCondition(state, playerIndex, effect, sourceCard, context, getCardDef);
 }
 
 export function canPayCost(state, playerIndex, cost, sourceCard) {
@@ -82,8 +84,12 @@ export function canPayCost(state, playerIndex, cost, sourceCard) {
   if (cost.discardSelf && (!sourceCard || !pl.hand.some((c) => c.uid === sourceCard.uid))) return false;
   if (cost.tributeSelf && (!sourceCard || !findFieldCard(state, sourceCard.uid))) return false;
   if (cost.tributeMonsters) {
-    const elig = pl.monsters.filter((m) => m && (!cost.excludeSelf || m.uid !== sourceCard?.uid) && (!Number.isFinite(cost.maxAtk) || (m.faceUp && getEffectiveStats(state, m).atk <= cost.maxAtk)));
+    const elig = [...pl.monsters, ...getActiveSoulExchangeMonsters(state, playerIndex, false)].filter((m) => m && (!cost.excludeSelf || m.uid !== sourceCard?.uid) && (!Number.isFinite(cost.maxAtk) || (m.faceUp && getEffectiveStats(state, m).atk <= cost.maxAtk)));
     if (elig.length < cost.tributeMonsters) return false;
+  }
+  if (cost.sendOtherFieldCardToGrave) {
+    const others = [...pl.monsters, ...pl.spells, pl.field].filter((c) => c && c.uid !== sourceCard?.uid);
+    if (others.length < cost.sendOtherFieldCardToGrave) return false;
   }
   return true;
 }
@@ -99,6 +105,7 @@ export function specialSummonCard(state, playerIndex, card, from, position, even
     setTurn: isSet ? state.turn : null, attacked: false, cannotAttackThisTurn: false, positionChangedTurn: null, equips: [], modifiers: []
   });
   pl.monsters[slot] = card;
+  markMonsterSummonedThisTurn(state, playerIndex);
   events.push({ type: 'MONSTER_SUMMONED', player: playerIndex, slot, cardUid: card.uid, cardId: card.id, method: 'SPECIAL', from, position: isSet ? 'SET' : card.position, faceUp: !isSet });
   return true;
 }
@@ -181,6 +188,7 @@ export function executeEffectOp(state, link, op, events) {
         if (spec?.faceUp && !loc.card.faceUp) return;
         if (spec?.faceDown && loc.card.faceUp) return;
         if (spec?.position && loc.zone === 'monsters' && loc.card.position !== spec.position) return;
+        if (spec?.origAtkLessThanSourceAtk && loc.zone === 'monsters') { const sc = findFieldCard(state, link.cardUid)?.card; if (!sc || (getCardDef(loc.card.id)?.atk ?? Infinity) >= getEffectiveStats(state, sc).atk) return; }
         if (loc.zone === 'monsters' && isImmuneToSpellTrap(loc.card, getCardDef(loc.card.id), srcDef)) return;
         if (loc.zone === 'monsters' && loc.playerIndex !== selfIdx && getCardDef(loc.card.id)?.immuneToOppEffectDestroy) return;
         if (loc.zone !== 'monsters' && isProtectedFromDestruction(state, loc.playerIndex, loc.card, loc.zone)) return;
@@ -197,6 +205,7 @@ export function executeEffectOp(state, link, op, events) {
       const srcDef = getCardDef(link.cardId);
       const spec = link.effectIndex >= 0 ? normalizeEffect((srcDef?.effects || [])[link.effectIndex], srcDef)?.targets?.[0] : null;
       if (loc && ((spec?.faceUp && !loc.card.faceUp) || (spec?.faceDown && loc.card.faceUp))) return;
+      if (loc?.zone === 'monsters' && isImmuneToSpellTrap(loc.card, getCardDef(loc.card.id), srcDef)) return;
       const prevPos = loc?.card?.position || 'ATK', prevOwner = loc?.card?.owner;
       if (banishCard(state, targetUid, events, 'EFFECT') && op.untilEndPhase && loc?.zone === 'monsters') {
         (state.tempBanished ||= []).push({ uid: targetUid, owner: prevOwner, position: prevPos });
@@ -204,10 +213,11 @@ export function executeEffectOp(state, link, op, events) {
       return;
     }
     case 'modifyStat': {
-      const srcKind = getCardDef(link.cardId)?.kind || null;
-      const mod = { atk: op.atk || 0, def: op.def || 0, duration: op.duration || 'endOfTurn', sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind };
+      const srcDef = getCardDef(link.cardId), srcKind = srcDef?.kind || null;
+      const mod = { atk: op.atk || 0, def: op.def || 0, duration: op.duration || 'endOfTurn', ...(op.duration === 'untilOppTurnEnd' ? { expiresOnEndOfSide: oppIdx } : {}), sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind };
       const isSpellBuff = srcKind === 'spell' && (mod.atk > 0 || mod.def > 0);
       for (const m of resolveStatTargets(state, link, op, selfIdx, oppIdx, targetUid)) {
+        if (isImmuneToSpellTrap(m, getCardDef(m.id), srcDef)) continue;
         if (isSpellBuff && m.modifiers.some((x) => x.sourceKind === 'spell' && x.sourceCardId === link.cardId && ((x.atk || 0) > 0 || (x.def || 0) > 0))) continue;
         m.modifiers.push({ ...mod });
         events.push({ type: 'STAT_MODIFIED', player: selfIdx, cardUid: m.uid, cardId: m.id, atk: mod.atk, def: mod.def });
@@ -260,7 +270,7 @@ export function executeEffectOp(state, link, op, events) {
       return;
     }
     case 'specialSummon':
-      executeSpecialSummonOp(state, selfIdx, op, targetUid, events, specialSummonCard, matchesNormalizedFilter, startFusionSummonPending, startRitualSummonPending);
+      executeSpecialSummonOp(state, selfIdx, op, targetUid, events, specialSummonCard, matchesNormalizedFilter, startFusionSummonPending, startRitualSummonPending, startMiracleFusionPending);
       return;
     case 'search': {
       const matches = state.players[selfIdx].deck.filter((c) => matchesNormalizedFilter(getCardDef(c.id), op.filter));

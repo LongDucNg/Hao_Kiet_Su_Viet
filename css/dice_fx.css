@@ -157,4 +157,60 @@
   .dice-formula-line { font-size: 0.84rem; padding: 0.24rem 0.66rem; }
   .dice-roll-btn { min-width: 146px; min-height: 42px; font-size: 0.98rem; }
   .stat-float-popup { font-size: 0.64rem; padding: 0.12rem 0.38rem; }
+  .coin-3d-scene { --coin-size: 88px; }
+  .coin-call-btn { min-width: 122px; min-height: 40px; font-size: 0.9rem; }
+}
+
+/* Hệ thống Đồng Xu 3D tương tác (Sấp / Ngửa — hai mặt độc lập không bị lật ngược chữ) */
+@keyframes coinIdleHover {
+  0%, 100% { transform: rotateY(-14deg) translateY(0); }
+  50% { transform: rotateY(14deg) translateY(-6px); }
+}
+@keyframes coinSpin3d {
+  0%   { transform: rotateY(0deg) translateY(0) scale(1); }
+  40%  { transform: rotateY(720deg) translateY(-26px) scale(1.12); }
+  82%  { transform: rotateY(calc(var(--coin-end-ry, 1440deg) - 24deg)) translateY(-6px) scale(1.03); }
+  100% { transform: rotateY(var(--coin-end-ry, 1440deg)) translateY(0) scale(1); }
+}
+.coin-stage-panel { --dice-accent: #f2c96b; --dice-glow: rgba(242, 201, 107, 0.45); }
+.coin-pill { background: linear-gradient(135deg, #f8df96, #d49a2a); }
+.coin-3d-scene {
+  --coin-size: 108px;
+  position: relative; width: calc(var(--coin-size) + 40px); height: calc(var(--coin-size) + 28px);
+  display: grid; place-items: center; perspective: 760px; margin: 0.12rem 0;
+}
+.coin-3d-disc {
+  position: relative; width: var(--coin-size); height: var(--coin-size);
+  transform-style: preserve-3d; will-change: transform;
+}
+.coin-3d-disc.is-idle { animation: coinIdleHover 2.3s ease-in-out infinite; }
+.coin-3d-disc.is-spinning { animation: coinSpin3d var(--coin-flip-ms, 1200ms) cubic-bezier(0.18, 0.84, 0.24, 1) forwards; }
+.coin-3d-disc.is-landed { animation: diceLandBounce 0.55s ease-out forwards; }
+.coin-3d-face {
+  position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.14rem;
+  border: 4px solid #f7dc8c;
+  box-shadow: inset 0 0 18px rgba(72, 34, 8, 0.55), 0 8px 22px rgba(0, 0, 0, 0.65);
+}
+.coin-face-heads {
+  background: radial-gradient(circle at 34% 30%, #fff2c2 0%, #dca43c 55%, #8f5714 100%);
+  transform: rotateY(0deg);
+}
+.coin-face-tails {
+  background: radial-gradient(circle at 34% 30%, #f5d6b0 0%, #b3422b 58%, #5b140d 100%);
+  transform: rotateY(180deg);
+}
+.coin-face-ring {
+  position: absolute; inset: 7px; border-radius: 50%; border: 1.5px dashed rgba(255, 246, 212, 0.72); pointer-events: none;
+}
+.coin-face-glyph { font-size: 1.48rem; line-height: 1; color: #fff8de; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65); }
+.coin-face-label {
+  font-family: var(--font-serif); font-size: 0.86rem; font-weight: 900; letter-spacing: 0.12em;
+  color: #fff9e6; text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+.coin-big-side { font-size: 1.65rem; letter-spacing: 0.08em; }
+.coin-btn-row { display: flex; align-items: center; justify-content: center; gap: 0.65rem; width: 100%; flex-wrap: wrap; }
+.coin-call-btn {
+  min-width: 138px; min-height: 44px; font-family: var(--font-serif); font-size: 0.98rem; font-weight: 900;
+  letter-spacing: 0.06em; text-transform: uppercase;
 }

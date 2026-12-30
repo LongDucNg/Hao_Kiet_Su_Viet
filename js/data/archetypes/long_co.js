@@ -1,4 +1,4 @@
-// Archetype: Bạch Long Cơ Quan (long_co — 13 lá, lấy cảm hứng từ Kaiba Battle City)
+// Archetype: Bạch Long Cơ Quan (long_co — 19 lá, lấy cảm hứng từ Kaiba Battle City)
 
 export const LONG_CO_CARDS = Object.freeze([
   {
@@ -118,10 +118,47 @@ export const LONG_CO_CARDS = Object.freeze([
   {
     id: 'doc_trung_diet_binh', name: 'Độc Trùng Diệt Binh', kind: 'trap', sub: ['normal'],
     element: 'kim', tribe: [], archetype: 'long_co', art: 'assets/cards/doc_trung_diet_binh.jpg',
-    text: 'Hiến tế 1 quái ngửa của bạn có ATK ≤ 1500: phá toàn bộ quái ngửa địch có ATK ≥ 1500 và bỏ toàn bộ quái có ATK ≥ 1500 trên tay địch xuống Mộ.',
+    text: 'Hiến tế 1 quái ngửa của bạn có ATK ≤ 1500: phá toàn bộ quái ngửa địch có ATK ≥ 1500.',
     effects: [{
       on: 'activate', speed: 2, cost: { tributeMonsters: 1, maxAtk: 1500 },
       do: [{ op: 'crushCardVirus', minAtk: 1500 }]
     }]
+  },
+  {
+    id: 'loi_hac_co', name: 'Lõi Hắc Cơ', kind: 'spell', sub: ['normal'],
+    element: 'kim', tribe: [], archetype: 'long_co', art: 'assets/cards/loi_hac_co.jpg',
+    text: 'Phép Thường: Bỏ 1 lá trên tay; chọn 1 quái ngửa trên sân và trục xuất khỏi trận.',
+    effects: [{ on: 'activate', speed: 1, cost: { discard: 1 }, target: { side: 'any', zone: 'monster', faceUp: true, count: 1 }, do: [{ op: 'banish' }] }]
+  },
+  {
+    id: 'gian_luoc_co_quan', name: 'Giản Lược Cơ Quan', kind: 'spell', sub: ['normal'],
+    element: 'kim', tribe: [], archetype: 'long_co', art: 'assets/cards/gian_luoc_co_quan.jpg',
+    text: 'Phép Thường: Bỏ 1 lá trên tay; mọi quái trên tay bạn giảm 2 cấp đến hết lượt.',
+    effects: [{ on: 'activate', speed: 1, cost: { discard: 1 }, do: [{ op: 'reduceHandLevels', amount: 2, duration: 'endOfTurn' }] }]
+  },
+  {
+    id: 'co_quan_tinh_lang', name: 'Cơ Quan Tĩnh Lặng', kind: 'spell', sub: ['normal'],
+    element: 'kim', tribe: [], archetype: 'long_co', art: 'assets/cards/co_quan_tinh_lang.jpg',
+    text: 'Phép Thường: Chọn 1 Quái Thường trong Mộ bạn, Triệu hồi Đặc biệt ở thế Thủ; quái đó không thể tấn công.',
+    effects: [{ on: 'activate', speed: 1, target: { side: 'self', zone: 'grave', kind: 'monster', sub: 'normal', count: 1 }, do: [{ op: 'specialSummon', from: 'grave', position: 'DEF', cannotAttackForever: true }] }]
+  },
+  {
+    id: 'hoan_hon_doat_xa', name: 'Hoán Hồn Đoạt Xá', kind: 'spell', sub: ['normal'],
+    element: 'kim', tribe: [], archetype: 'long_co', art: 'assets/cards/hoan_hon_doat_xa.jpg',
+    text: 'Phép Thường: Chọn 1 quái địch; lượt này nếu bạn hiến tế quái thì phải dùng quái đó. Bạn không được vào Giai đoạn Chiến đấu lượt này.',
+    effects: [{ on: 'activate', speed: 1, condition: { phase: 'M1', noBattleConducted: true }, target: { side: 'opp', zone: 'monster', count: 1 }, do: [{ op: 'soulExchange' }] }]
+  },
+  {
+    id: 'vong_lua_diet_vong', name: 'Vòng Lửa Diệt Vong', kind: 'trap', sub: ['normal'],
+    element: 'kim', tribe: [], archetype: 'long_co', maxCopies: 1, art: 'assets/cards/vong_lua_diet_vong.jpg',
+    text: 'Bẫy Thường (tối đa 1 bản, mỗi lượt 1 lần): Trong lượt đối thủ, chọn phá 1 quái ngửa địch có ATK ≤ LP địch; bạn nhận sát thương bằng ATK gốc của nó, rồi đối thủ nhận đúng số sát thương đó.',
+    effects: [{ on: 'activate', speed: 2, oncePerTurn: true, condition: { oppTurnOnly: true }, target: { side: 'opp', zone: 'monster', faceUp: true, maxAtkOppLp: true, count: 1 }, do: [{ op: 'ringOfDestruction' }] }]
+  },
+  {
+    id: 'hai_ma_co_quan', name: 'Hải Mã Cơ Quan', kind: 'monster', sub: ['effect'],
+    element: 'kim', tribe: ['quan_che'], archetype: 'long_co', doubleTributeElement: 'kim',
+    level: 4, atk: 1700, def: 1600, art: 'assets/cards/hai_ma_co_quan.jpg',
+    text: 'Liên tục: Khi còn ngửa trên sân, lá này được tính là 2 vật hiến tế khi Triệu hồi Hiến tế 1 quái vật Hệ Kim.',
+    effects: []
   }
 ]);

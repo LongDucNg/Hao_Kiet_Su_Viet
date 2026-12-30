@@ -33,6 +33,7 @@ function scoreTagAction(masked, seat, action, tier) {
     case 'SKIP_PENDING': return -50;
     case 'SPECIAL_SUMMON_DIVINE': return 9500;
     case 'ROLL_DICE': return 100000;
+    case 'FLIP_COIN': return action.call === 'TAILS' ? 99990 : 100000;
     case 'CONTACT_FUSION': {
       const ex = me.extra.find((e) => e.uid === action.fusionUid), d = ex ? getCardDef(ex.id) : null;
       return 1250 + (d?.atk || 2200) * 0.25;
@@ -64,6 +65,19 @@ function scoreTagAction(masked, seat, action, tier) {
       const c = findCardForAction(masked, seat, action);
       const def = c ? getCardDef(c.id) : null;
       if (def?.id === 'binh_ngo_dai_cao') return 9800;
+      if (def?.id === 'cuong_phong_quet_trai') {
+        const oppStCount = oppB.spells.filter(Boolean).length + (oppB.field ? 1 : 0);
+        if (oppStCount >= 2) return 1480 + oppStCount * 200;
+        const myAtkSum = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked).reduce((s, m) => s + getTagEffectiveStats(masked, m).atk, 0);
+        const oppMinLp = Math.min(...[oppT, oppT + 2].filter((s) => masked.players[s] && !masked.players[s].eliminated).map((s) => masked.players[s].lp));
+        return (oppStCount >= 1 && masked.turn > 3 && oppB.monsters.every((m) => !m) && myAtkSum >= oppMinLp) ? 2100 : -780;
+      }
+      if (def?.id === 'hac_phu_ky_si' && masked.pending?.type === 'CHAIN_RESPONSE') {
+        const top = masked.chain?.[masked.chain.length - 1];
+        return (top && teamOf(top.player) !== myT && getCardDef(top.cardId)?.kind === 'spell') ? 1520 : -980;
+      }
+      if (def?.id === 'ky_tich_dung_hop' || def?.id === 'hoi_khi_dung_hop') return 1320;
+      if (def?.id === 'thien_kiem_phong_tran') return oppB.monsters.some(Boolean) ? 1280 : -320;
       if (def?.id === 'phan_kich_than_toc') {
         const oppAtkCount = oppB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').length;
         return oppAtkCount >= 1 ? 1200 + oppAtkCount * 220 : -300;
@@ -127,6 +141,16 @@ function scoreTagAction(masked, seat, action, tier) {
       const oppHit = oppB.monsters.find((m) => m?.uid === action.targetUid) || oppB.spells.find((s) => s?.uid === action.targetUid) || (oppB.field?.uid === action.targetUid ? oppB.field : null);
       if (oppHit) return 960 + (oppHit.faceUp ? getTagEffectiveStats(masked, oppHit).atk * 0.25 : 220);
       return 740;
+    }
+    case 'SELECT_RITUAL_MONSTER': {
+      const c = (masked.pending?.candidates || []).find((x) => x.uid === action.monsterUid);
+      return c?.id === 'than_kim_quy_tran_quoc' ? 980 : 920;
+    }
+    case 'SELECT_COST_FIELD_GRAVE': {
+      const sHit = myB.spells.find((s) => s?.uid === action.targetUid);
+      if (sHit) return sHit.id === 'thien_kiem_phong_tran' ? -200 : 880;
+      const mHit = myB.monsters.find((m) => m?.uid === action.targetUid);
+      return mHit ? 500 - getTagEffectiveStats(masked, mHit).atk * 0.25 : 400;
     }
     case 'SELECT_TRIBUTE':
     case 'SELECT_COST_TRIBUTE':

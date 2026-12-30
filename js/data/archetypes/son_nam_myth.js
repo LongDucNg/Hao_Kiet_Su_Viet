@@ -5,10 +5,10 @@ export const SON_NAM_MYTH_CARDS = Object.freeze([
     id: 'lac_long_quan', name: 'Lạc Long Quân', kind: 'monster', sub: ['effect'],
     element: 'thuy', tribe: ['than_thoai'], archetype: 'son_nam_myth',
     level: 8, atk: 2900, def: 2600, art: 'assets/cards/lac_long_quan.jpg',
-    text: 'Khi Triệu hồi Thường: chọn trục xuất 1 lá trong Mộ địch và tăng 200 ATK cho các quái phe mình cùng hệ/archetype đến hết lượt.',
+    text: 'Khi Triệu hồi Thường: chọn trục xuất 1 lá trong Mộ địch (nếu có) và tăng 200 ATK cho các quái phe mình cùng hệ/archetype đến hết lượt.',
     effects: [{
-      on: 'normalSummon', speed: 1,
-      target: { side: 'opp', zone: 'grave', count: 1 },
+      on: 'normalSummon', speed: 1, allowZeroTargets: true,
+      target: { side: 'opp', zone: 'grave', count: 1, optional: true },
       do: [{ op: 'banish' }, { op: 'modifyStat', scope: 'sameElementOrArchetype', atk: 200, duration: 'endOfTurn' }]
     }]
   },
@@ -17,12 +17,12 @@ export const SON_NAM_MYTH_CARDS = Object.freeze([
     element: 'kim', tribe: ['than_thoai'], archetype: 'son_nam_myth',
     level: 8, atk: 3000, def: 2600, piercing: true, ritualSpell: 'thanh_giong_hien_linh',
     art: 'assets/cards/thanh_giong.jpg',
-    text: 'Triệu hồi Nghi lễ bằng Thánh Gióng Hiển Linh. Có Xuyên phá. Mỗi lượt 1 lần khi Triệu hồi Nghi lễ: chọn phá 1 quái địch và 1 lá Phép/Bẫy địch (cần đủ cả hai mục tiêu).',
+    text: 'Triệu hồi Nghi lễ bằng Thánh Gióng Hiển Linh. Có Xuyên phá. Mỗi lượt 1 lần khi Triệu hồi Nghi lễ: chọn phá 1 quái địch và/hoặc 1 lá Phép/Bẫy địch (có mục tiêu nào thì phá mục tiêu đó).',
     effects: [{
-      on: 'ritualSummon', speed: 1, oncePerTurn: true, requireAllTargets: true,
+      on: 'ritualSummon', speed: 1, oncePerTurn: true, requireAllTargets: false,
       targets: [
-        { side: 'opp', zone: 'monster', count: 1 },
-        { side: 'opp', zone: 'spellTrapField', count: 1 }
+        { side: 'opp', zone: 'monster', count: 1, optional: true },
+        { side: 'opp', zone: 'spellTrapField', count: 1, optional: true }
       ],
       do: [{ op: 'destroy' }]
     }]
@@ -46,12 +46,12 @@ export const SON_NAM_MYTH_CARDS = Object.freeze([
     element: 'moc', tribe: ['than_thoai'], archetype: 'son_nam_myth',
     level: 7, atk: 2700, def: 2500, ritualSpell: 'truyen_thuyet_nui_tan',
     art: 'assets/cards/au_co_tien_rong.jpg',
-    text: 'Triệu hồi Nghi lễ bằng Truyền Thuyết Núi Tản. Mỗi lượt 1 lần khi Triệu hồi Nghi lễ: hồi 400 LP và tăng 200 DEF cho toàn bộ quái phe mình đến hết lượt.',
+    text: 'Triệu hồi Nghi lễ bằng Truyền Thuyết Núi Tản. Mỗi lượt 1 lần khi Triệu hồi Nghi lễ: hồi 400 LP và tăng 200 DEF cho toàn bộ quái phe mình đến hết lượt đối thủ.',
     effects: [{
       on: 'ritualSummon', speed: 1, oncePerTurn: true, mandatory: true,
       do: [
         { op: 'heal', side: 'self', amount: 400 },
-        { op: 'modifyStat', scope: 'allSelfMonsters', def: 200, duration: 'endOfTurn' }
+        { op: 'modifyStat', scope: 'allSelfMonsters', def: 200, duration: 'untilOppTurnEnd' }
       ]
     }]
   },
@@ -69,8 +69,8 @@ export const SON_NAM_MYTH_CARDS = Object.freeze([
   },
   {
     id: 'truyen_thuyet_nui_tan', name: 'Truyền Thuyết Núi Tản', kind: 'spell', sub: ['ritual'],
-    archetype: 'son_nam_myth', ritualMonster: 'au_co_tien_rong', art: 'assets/cards/truyen_thuyet_nui_tan.jpg',
-    text: 'Phép Nghi Lễ (mỗi lượt 1 lần): Hiến tế quái từ tay/sân có tổng cấp ≥ 7 để Triệu hồi Nghi lễ duy nhất Âu Cơ · Tiên Rồng từ trên tay.',
-    effects: [{ on: 'activate', speed: 1, oncePerTurn: true, do: [{ op: 'specialSummon', mode: 'ritual', monsterId: 'au_co_tien_rong' }] }]
+    archetype: 'son_nam_myth', ritualMonster: 'au_co_tien_rong', ritualMonsters: ['au_co_tien_rong', 'than_kim_quy_tran_quoc'], art: 'assets/cards/truyen_thuyet_nui_tan.jpg',
+    text: 'Phép Nghi Lễ (mỗi lượt 1 lần): Hiến tế quái từ tay/sân để Triệu hồi Nghi lễ từ tay Âu Cơ · Tiên Rồng (tổng cấp ≥ 7) hoặc Thần Kim Quy Trấn Quốc (tổng cấp ≥ 8).',
+    effects: [{ on: 'activate', speed: 1, oncePerTurn: true, do: [{ op: 'specialSummon', mode: 'ritual', monsterIds: ['au_co_tien_rong', 'than_kim_quy_tran_quoc'] }] }]
   }
 ]);

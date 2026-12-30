@@ -8,7 +8,8 @@ export { PHASE_LABELS };
 
 export const REASON_LABELS = Object.freeze({
   SURRENDER: 'Đầu hàng',
-  TIMEOUT: 'Hết giờ thi đấu',
+  TIMEOUT: 'Phạt câu giờ / Hết giờ thi đấu',
+  TIME_LIMIT_LP: 'Hết giờ trận (50 phút) — xét điểm LP',
   LP_ZERO: 'Hết điểm gốc (LP)',
   DOUBLE_LP_ZERO: 'Cả hai cùng hết điểm gốc',
   DECK_OUT: 'Hết bài để rút',
@@ -168,8 +169,18 @@ export function formatEvent(ev) {
       return formatPendingEvent(ev.pending);
     case 'PENDING_CLEARED':
       return tr('Đã hoàn tất hoặc hủy yêu cầu chờ.', 'Pending prompt resolved or cancelled.');
-    case 'COIN_FLIPPED':
-      return tr(`${who} tung đồng xu "${safeCardName(ev.cardId)}": ${ev.result === 'HEADS' ? 'NGỬA (Thắng!)' : 'ÚP (Thua!)'}.`, `${who} flips coin for "${safeCardName(ev.cardId)}": ${ev.result}!`);
+    case 'COIN_FLIPPED': {
+      const callStr = ev.call === 'TAILS' ? tr('Sấp', 'Tails') : tr('Ngửa', 'Heads');
+      const resStr = ev.result === 'TAILS' ? tr('Sấp', 'Tails') : tr('Ngửa', 'Heads');
+      const won = ev.won ?? (ev.result === 'HEADS');
+      return tr(`${who} tung đồng xu "${safeCardName(ev.cardId)}" (đoán ${callStr}) → ra ${resStr} (${won ? 'Đoán Đúng!' : 'Đoán Sai!'}).`, `${who} flips "${safeCardName(ev.cardId)}" (called ${callStr}) → ${resStr} (${won ? 'Correct!' : 'Wrong!'}).`);
+    }
+    case 'HAND_LEVEL_REDUCED':
+      return tr(`${who} giảm ${ev.amount || 2} Cấp toàn bộ quái trên tay đến hết lượt.`, `${who} reduces the Level of all monsters in hand by ${ev.amount || 2} until End Phase.`);
+    case 'SOUL_EXCHANGE_SET':
+      return tr(`${who} kích hoạt "${safeCardName(ev.cardId)}" — khóa Pha Chiến Đấu và cho phép hiến tế quái đối thủ đã chọn.`, `${who} activates "${safeCardName(ev.cardId)}" — Battle Phase skipped, selected opponent monster may be Tributed.`);
+    case 'BATTLE_PROTECT_SET':
+      return tr(`${who} bảo hộ 1 quái trên sân khỏi bị phá hủy trong chiến đấu nhờ "${safeCardName(ev.cardId)}".`, `${who} protects a monster from battle destruction with "${safeCardName(ev.cardId)}".`);
     case 'DICE_ROLLED': {
       const perPip = ev.perPip || 100, sign = ev.delta >= 0 ? '+' : '';
       return tr(`${who} tung xúc xắc "${safeCardName(ev.cardId)}" ra ${ev.roll} (${ev.roll} × ${perPip} = ${sign}${ev.delta} ATK/DEF).`, `${who} rolled ${ev.roll} for "${safeCardName(ev.cardId)}" (${ev.roll} × ${perPip} = ${sign}${ev.delta} ATK/DEF).`);
@@ -210,13 +221,16 @@ function formatPendingEvent(p) {
     SELECT_TARGET: ['chọn mục tiêu', 'select target(s)'],
     SELECT_SEARCH: ['chọn lá bài từ Bộ bài', 'search a card from Deck'],
     SELECT_HAND_SUMMON: ['chọn quái triệu hồi đặc biệt từ tay', 'Special Summon a monster from hand'],
+    SELECT_COST_FIELD_GRAVE: ['chọn lá trên sân gửi xuống Mộ trả chi phí', 'send a field card to GY as cost'],
     SELECT_FUSION_MONSTER: ['chọn quái Dung hợp từ Bộ bài Phụ', 'select a Fusion Monster from Extra Deck'],
     SELECT_FUSION_MATERIAL: ['chọn nguyên liệu Dung hợp', 'select Fusion Material'],
+    SELECT_RITUAL_MONSTER: ['chọn quái Nghi lễ trên tay', 'select a Ritual Monster from hand'],
     SELECT_RITUAL_TRIBUTE: ['chọn quái hiến tế Nghi lễ', 'select Ritual Tributes'],
     CONFIRM_TRIGGER: ['xác nhận kích hoạt hiệu ứng', 'confirm trigger activation'],
     CHAIN_RESPONSE: ['đáp lại Chuỗi hiệu ứng', 'respond to the Chain'],
     ORDER_TOP_DECK: ['xếp lại 2 lá trên cùng Bộ bài', 'reorder the top 2 cards of the Deck'],
     ROLL_DICE: ['tung xúc xắc', 'roll the die'],
+    CHOOSE_COIN: ['chọn Sấp hoặc Ngửa để tung đồng xu', 'call Heads or Tails for coin flip'],
     BATTLE_REPLAY: ['chọn lại mục tiêu đánh lại', 'choose a replay target']
   };
   return tr(`Chờ ${who} ${map[p.type]?.[0] || 'lựa chọn hành động'}.`, `Waiting for ${who} to ${map[p.type]?.[1] || 'choose an action'}.`);

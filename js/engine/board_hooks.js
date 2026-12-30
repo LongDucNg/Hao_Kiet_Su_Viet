@@ -31,15 +31,28 @@ export function isTribeTargetProtected(state, targetCard, targetDef) {
 export function isMonsterBound(state, monsterUid) {
   if (!state?.players || !monsterUid) return false;
   const locked = isTrapLocked(state);
+  let targetDef = null;
+  for (const pl of state.players) { const m = (pl.monsters || []).find((x) => x?.uid === monsterUid); if (m) { targetDef = getCardDef(m.id); break; } }
   for (const pl of state.players) {
     for (const s of pl.spells || []) {
       if (!s || !s.faceUp || s.boundTargetUid !== monsterUid) continue;
       const def = getCardDef(s.id);
-      if (locked && def?.kind === 'trap') continue;
+      if ((locked || targetDef?.trapImmune) && def?.kind === 'trap') continue;
       return true;
     }
   }
   return false;
+}
+
+export function applyFieldToGraveSpellHeal(state, card, events) {
+  if (!card || !state?.players || state.winner !== null) return;
+  const healAmt = getCardDef(card.id)?.graveHealFromField || 0;
+  if (healAmt <= 0) return;
+  const pl = state.players[card.owner];
+  if (!pl || pl.eliminated) return;
+  const before = pl.lp;
+  pl.lp = before + healAmt;
+  events.push({ type: 'LP_CHANGED', player: card.owner, delta: healAmt, before, lp: pl.lp, reason: 'EFFECT_HEAL' });
 }
 
 export function cleanupBoundTraps(state, monsterUid, events, sendSpellOrFieldToGraveFn) {

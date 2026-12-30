@@ -1,9 +1,11 @@
 // Bộ điều phối trận đấu 2vs2 Tag Duel (Offline, Co-op & PvP 4P): dùng chung Settings, Chat, CardMenu, ZoneModal, Clock 4P & Hàng đợi VFX tuần tự
 
 import { createRandomSeed } from '../engine/rng.js';
-import { createTurnClock, resetTurnTimer, tickTurnClock } from '../engine/clock.js';
+import { applyTurnTimeoutRule, createTurnClock, extendComboTimer, pickAutoTimeoutAction, resetTurnTimer, tickTurnClock } from '../engine/clock.js';
 import { clearActiveTagDuel, loadActiveTagDuel, saveActiveTagDuel, setActiveDuelAutoResume, setActiveTagDuelAutoResume } from '../duel_resume.js';
 import { TAG_SEAT_LABELS, createTagGame, maskTagEventsForPlayer, maskTagStateForPlayer } from '../engine/tag_state.js';
+import { getDuplicateEquipBlockInfo } from '../engine/card_mechanics.js';
+import { TAG_SURRENDER_ACTION_TYPES } from '../engine/tag_surrender.js';
 import { dispatchTag, getTagLegalActions } from '../engine/tag_actions.js';
 import { buildAIDeckByDifficulty } from '../ai/deck_builder.js';
 import { chooseTagAiAction, shouldAiYieldToHumanTeammate } from '../ai/tag_ai.js';
@@ -13,14 +15,16 @@ import { tr } from '../i18n.js';
 import { renderCardDetail } from './cardview.js';
 import { bindMobileArenaScaling } from './board_hud.js';
 import { buildCardMenuActions, closeCardActionMenu, openCardActionMenu } from './card_menu.js';
-import { openSettingsDialog, renderChatDrawer, renderPostDuelModal, renderSurrenderModal } from './chat_panel.js';
+import { findTagCardIdForPopup, openDuplicateEquipPopup } from './duel_ux.js';
+import { openSettingsDialog, renderChatDrawer, renderPostDuelModal } from './chat_panel.js';
+import { notifyTagSurrenderEvents, openTagSurrenderFlow } from './tag_surrender_ui.js';
 import { renderZoneModal } from './menu.js';
 import { collectTagUiRefs, renderTagDuelScreen, syncTagClockUi, syncTagSelectionDom, syncTagSpeedUi } from './tag_board.js';
 import { formatTagLiveAction, isTagViewerInControl } from './tag_slots.js';
 import { collectGraveTargetGroups, renderGraveTargetPicker, renderTagPositionModal } from './grave_picker.js';
 import { createTagLobbyFlow } from './tag_lobby_modal.js';
 import { createAnimationQueue, nextAnimSpeed } from './animationQueue.js';
-import { isDiceOverlayActive, syncDicePendingOverlay } from './dice_roller.js';
+import { isChanceOverlayActive, syncChancePendingOverlays } from './coin_toss.js';
 import { playExodiaFullSequence } from './exodia_fx.js';
 
 export function createTagDuelController({
@@ -55,11 +59,7 @@ export function createTagDuelController({
     onBindOnline: async (transport, info, shouldRestore) => { bindOnlineSession(transport, info); if (shouldRestore) await onlineSession?.restoreHostState?.(); }
   });
 
-  const persistOfflineTag = (resumeOnBoot = true) => {
-    if (onlineSession) return;
-    if (!tagState || tagState.winner !== null) { clearActiveTagDuel(); return; }
-    saveActiveTagDuel({ tagState, viewerSeat, aiDifficulty, lastOfflineOpts, tagClock, lastClockTurn, liveActionText, resumeOnBoot });
-  };
+  const persistOfflineTag = (resumeOnBoot = true) => { if (onlineSession) return; if (!tagState || tagState.winner !== null) { clearActiveTagDuel(); return; } saveActiveTagDuel({ tagState, viewerSeat, aiDifficulty, lastOfflineOpts, tagClock, lastClockTurn, liveActionText, resumeOnBoot }); };
   const stopTimers = () => { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } if (postModalTimer) { clearTimeout(postModalTimer); postModalTimer = null; } aiToken += 1; viewGen += 1; animQueue.clear(); closeCardActionMenu(cardActionMenuEl); };
   const closeOnline = () => { onlineSession?.destroy?.(); onlineSession = null; onlineView = null; };
   const leaveToMenu = () => { if (!onlineSession && tagState?.winner === null) setActiveTagDuelAutoResume(false); stopTimers(); closeOnline(); tagState = null; lobby.clearRoom(); chatOpen = false; chatDrawerEl?.classList.add('hidden'); onBackMenu?.(); };
@@ -68,35 +68,36 @@ export function createTagDuelController({
     if (!isActiveView()) return;
     renderChatDrawer(chatDrawerEl, { open: chatOpen, messages: chatMessages, onlineMode: Boolean(onlineSession) }, {
       onClose: () => { chatOpen = false; renderTagChat(); syncRail(); },
-      onSend: (text) => {
-        const sender = `${getPlayerName?.() || tr('Bạn', 'You')} (${TAG_SEAT_LABELS[viewerSeat]})`;
-        if (onlineSession) onlineSession.sendChat(text, sender);
-        else { chatMessages.push({ sender, text, isSelf: true }); renderTagChat(); }
-      }
+      onSend: (text) => { const sender = `${getPlayerName?.() || tr('Bạn', 'You')} (${TAG_SEAT_LABELS[viewerSeat]})`; if (onlineSession) onlineSession.sendChat(text, sender); else { chatMessages.push({ sender, text, isSelf: true }); renderTagChat(); } }
     });
   }
 
   function startClockLoop() {
     if (clockTimer) return;
     clockTimer = setInterval(() => {
-      if (!isActiveView() || animQueue.isBusy() || isDiceOverlayActive()) return;
+      if (!isActiveView() || animQueue.isBusy() || isChanceOverlayActive()) return;
       const v = getCurrentView(); if (!v || v.winner !== null) return;
       const actor = v.pending?.player ?? v.active, ticked = tickTurnClock(tagClock, actor, 1);
       tagClock = ticked.clock; syncTagClockUi(screenEl, tagClock, actor, true);
-      if (onlineSession?.role === 'host') { clockSyncTicks += 1; if (clockSyncTicks % 3 === 0 || ticked.timedOut) onlineSession.syncHostClock(tagClock); }
-      if (ticked.timedOut && (!onlineSession || onlineSession.role === 'host')) sendTagAction({ type: 'TIMEOUT_LOSS', player: actor });
+      if (onlineSession?.role === 'host') { clockSyncTicks += 1; if (clockSyncTicks % 3 === 0 || ticked.timedOut || ticked.matchTimeOver) onlineSession.syncHostClock(tagClock); }
+      if (ticked.matchTimeOver && (!onlineSession || onlineSession.role === 'host')) { sendTagAction({ type: 'MATCH_TIME_OVER', player: actor }); return; }
+      if (ticked.timedOut && (!onlineSession || onlineSession.role === 'host')) {
+        const rule = applyTurnTimeoutRule(tagClock, actor); tagClock = rule.clock; syncTagClockUi(screenEl, tagClock, actor, true); if (onlineSession?.role === 'host') onlineSession.syncHostClock(tagClock);
+        if (rule.penalty === 'WARNING_AUTO_END') { const full = onlineSession ? onlineSession.getFullState() : tagState, autoAct = full ? pickAutoTimeoutAction(getTagLegalActions(full, actor)) : null; if (autoAct) sendTagAction(autoAct); } else sendTagAction({ type: 'TIMEOUT_LOSS', player: actor });
+      }
     }, 1000);
   }
 
   function sendTagAction(act) {
-    if (!act || animQueue.isBusy()) return;
+    const isPrio = act && (act.type === 'SET_CHAIN_TOGGLE' || TAG_SURRENDER_ACTION_TYPES.has(act.type));
+    if (!act || (animQueue.isBusy() && !isPrio)) return;
     closeCardActionMenu(cardActionMenuEl);
     if (onlineSession) { onlineSession.sendAction(act); return; }
     if (!tagState) return;
     try {
       const prevTurn = tagState.turn, res = dispatchTag(tagState, act);
       tagState = res.nextState;
-      if (tagState.turn !== prevTurn) tagClock = resetTurnTimer(tagClock, tagState.active);
+      tagClock = tagState.turn !== prevTurn ? resetTurnTimer(tagClock, tagState.active) : extendComboTimer(tagClock, act.player, act.type);
       selectedAttackerUid = null; persistOfflineTag(true);
       scheduleAiAfter(renderArena(maskTagEventsForPlayer(res.events, viewerSeat)));
     } catch { /* bỏ qua hành động không hợp lệ */ }
@@ -134,7 +135,7 @@ export function createTagDuelController({
       onToggleLang: () => { onToggleLang?.(); if (isActiveView()) renderArena(); },
       getStatusText: () => statusText, canSurrender: () => v && v.winner === null && !v.players[viewerSeat]?.eliminated, isSandbox: () => false,
       onReplay: () => (onlineSession ? (leaveToMenu(), lobby.openLobby(lobby.getTab())) : startOfflineTag(lastOfflineOpts)), onBackMenu: leaveToMenu,
-      onSurrender: () => renderSurrenderModal(modalEl, { onConfirm: () => sendTagAction({ type: 'SURRENDER', player: viewerSeat }) })
+      onSurrender: () => openTagSurrenderFlow(modalEl, getCurrentView(), viewerSeat, sendTagAction)
     });
   }
 
@@ -160,30 +161,32 @@ export function createTagDuelController({
       chainOn: getChainOn(), unreadChat, chatOpen, roomTag: room?.roomId ? `${room.roomId}·${TAG_SEAT_LABELS[viewerSeat]}` : `2vs2·${TAG_SEAT_LABELS[viewerSeat]}`,
       liveActionText, handSwitched
     }, {
+      onHoverCard: (uid) => { const cid = findTagCardIdForPopup(view, viewerSeat, uid); if (cid) renderCardDetail(screenEl?.querySelector('#tag-card-detail'), getCardDef(cid), {}); },
       onCardClick: (uid, anchorEl, cardId, isHid) => {
-        selectedCardUid = uid; selectedHidden = isHid;
-        if (!isHid && cardId) selectedCardId = cardId;
+        selectedCardUid = uid; selectedHidden = isHid; if (!isHid && cardId) selectedCardId = cardId;
         syncTagSelectionDom(screenEl, { viewState: view, legalActions: myControl ? legal : [], viewerSeat, selectedCardUid, selectedCardId, selectedHidden });
         if (!myControl || animQueue.isBusy()) { closeCardActionMenu(cardActionMenuEl); return; }
+        const dupEquip = getDuplicateEquipBlockInfo(view, uid, true);
+        if (dupEquip) { closeCardActionMenu(cardActionMenuEl); openDuplicateEquipPopup(modalEl, dupEquip); return; }
         const def = !isHid && cardId ? getCardDef(cardId) : null;
         const items = buildCardMenuActions(uid, legal, { cardId, state: view, player: viewerSeat, is2v2: true, seatLabels: TAG_SEAT_LABELS, selectedAttackerUid, isSelectedAttacker: selectedAttackerUid === uid });
-        openCardActionMenu(cardActionMenuEl, anchorEl, def, items, { onAction: sendTagAction, onToggleAttacker: () => { selectedAttackerUid = selectedAttackerUid === uid ? null : uid; renderArena(); } });
+        openCardActionMenu(cardActionMenuEl, anchorEl, def, items, { onAction: sendTagAction, onDuplicateEquip: (info) => openDuplicateEquipPopup(modalEl, info), onToggleAttacker: () => { selectedAttackerUid = selectedAttackerUid === uid ? null : uid; renderArena(); } });
       },
       onCycleSpeed: () => { onSavePref?.({ animSpeed: nextAnimSpeed(getSpeed()) }); syncRail(); },
       onSkipAnim: () => { animQueue.skip(); syncRail(); },
       onToggleChain: () => sendTagAction({ type: 'SET_CHAIN_TOGGLE', player: viewerSeat, enabled: !getChainOn() }),
       onToggleChat: () => { chatOpen = !chatOpen; if (chatOpen) unreadChat = 0; renderTagChat(); syncRail(); },
       onOpenSettings: openTagSettings, onOpenGravePicker: () => showGravePicker(getCurrentView(), getLegal(), null),
-      onOpenSurrender: () => { if (view.winner === null && !animQueue.isBusy()) renderSurrenderModal(modalEl, { onConfirm: () => sendTagAction({ type: 'SURRENDER', player: viewerSeat }) }); },
+      onOpenSurrender: () => openTagSurrenderFlow(modalEl, view, viewerSeat, sendTagAction),
       onOpenZone: openZone, onAction: sendTagAction
     });
-    syncMobileScale();
+    syncMobileScale(); notifyTagSurrenderEvents(modalEl, recentEvents, view, viewerSeat);
 
     const syncPendingModal = () => {
       if (!isActiveView()) return;
       const cur = getCurrentView(), curLegal = getLegal(), inCtrl = isTagViewerInControl(cur, curLegal, viewerSeat);
-      const dRoller = cur?.pending?.type === 'ROLL_DICE' ? `${TAG_SEAT_LABELS[cur.pending.player] || ''} · ${cur.players?.[cur.pending.player]?.name || ''}` : '';
-      syncDicePendingOverlay(cur, viewerSeat, { rollerLabel: dRoller, canInteract: inCtrl, onTriggerRoll: () => sendTagAction({ type: 'ROLL_DICE', player: viewerSeat }) });
+      const dRoller = (cur?.pending?.type === 'ROLL_DICE' || cur?.pending?.type === 'CHOOSE_COIN') ? `${TAG_SEAT_LABELS[cur.pending.player] || ''} · ${cur.players?.[cur.pending.player]?.name || ''}` : '';
+      syncChancePendingOverlays(cur, viewerSeat, { rollerLabel: dRoller, canInteract: inCtrl, onTriggerRoll: () => sendTagAction({ type: 'ROLL_DICE', player: viewerSeat }), onChooseCoin: (call) => sendTagAction({ type: 'FLIP_COIN', player: viewerSeat, call }) });
       if (!cur || !inCtrl) { if (modalEl?.querySelector?.('.grave-picker-modal, .pos-picker-modal')) modalEl.classList.add('hidden'); return; }
       if (cur.pending?.type === 'SELECT_TARGET' && collectGraveTargetGroups(cur, curLegal, viewerSeat, { is2v2: true }).totalTargets > 0) { if (!gravePickerMinimized) showGravePicker(cur, curLegal, null); }
       else if (cur.pending?.type === 'SELECT_POSITION') renderTagPositionModal(modalEl, cur.pending, curLegal, { onAction: sendTagAction });

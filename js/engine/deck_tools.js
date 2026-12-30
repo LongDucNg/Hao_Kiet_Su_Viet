@@ -109,7 +109,7 @@ export function validateDeckRules(deck) {
 
 const STAPLE_ROLE_ORDER = ['removal', 'draw', 'negate', 'recovery', 'defense'];
 const STAPLE_PRIORITY = Object.freeze({
-  phan_kich_than_toc: 102, loi_dinh_dot_kich: 100, chieu_hien_dai_si: 98, hoi_sinh_hao_kiet: 96, hon_thieng_song_nui: 94,
+  cuong_phong_quet_trai: 104, phan_kich_than_toc: 102, loi_dinh_dot_kich: 100, chieu_hien_dai_si: 98, hoi_sinh_hao_kiet: 96, hon_thieng_song_nui: 94,
   luu_day_ngoai_xam: 92, chan_dung_tien_quan: 90, tap_kich_dem: 86, hao_sau_thanh_cao: 84,
   thien_menh_chieu: 80, ke_nghi_binh: 76, pha_tran_than_phao: 74, doat_luong_thao: 68, hoa_cong_pha_trai: 55
 });
@@ -150,19 +150,11 @@ const CONDITIONAL_SINGLETONS = new Set([
 ]);
 
 export function buildDeck({
-  archetypeId = 'lam_son',
-  supportArchetypeId = null,
-  supportPoolIds = null,
-  useStaples = true,
-  stapleCount = 8,
-  extraCount = 4,
-  includeDivine = false,
-  divineCardId = null,
-  stapleRoles = STAPLE_ROLE_ORDER,
-  maxNegates = Infinity,
-  optimizeCurve = false,
-  maxHighMonsters = 99
+  archetypeId = 'lam_son', supportArchetypeId = null, supportPoolIds = null, useStaples = true, stapleCount = 8,
+  extraCount = 4, includeDivine = false, divineCardId = null, stapleRoles = STAPLE_ROLE_ORDER,
+  maxNegates = Infinity, optimizeCurve = false, maxHighMonsters = 99, excludeCardIds = null
 } = {}) {
+  const excludedSet = excludeCardIds instanceof Set ? excludeCardIds : (Array.isArray(excludeCardIds) ? new Set(excludeCardIds) : null);
   const pool = ARCHETYPE_POOLS[archetypeId] || ARCHETYPE_POOLS.lam_son;
   const label = ARCHETYPE_LABELS[archetypeId] || ARCHETYPE_LABELS.lam_son;
   const deck = { id: `build_${archetypeId}`, archetypeId, supportArchetypeId: null, name: label.vi, nameEn: label.en, main: [], extra: [], side: [] };
@@ -182,6 +174,7 @@ export function buildDeck({
     return hardMax;
   };
   const canAdd = (id, respectCap = true) => {
+    if (excludedSet?.has(id)) return false;
     const lim = respectCap ? copyCap(id) : getMaxCopiesForCard(id);
     if ((counts[id] || 0) >= lim) return false;
     if (respectCap && optimizeCurve && !isDivineCard(id) && isHighMon(getCardDef(id)) && highMonCount >= maxHighMonsters) return false;

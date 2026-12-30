@@ -1,11 +1,11 @@
-// Bản dịch tiếng Anh đồng bộ đủ 167 lá bài Hào Kiệt Sử Việt (16 Archetype + 14 Staples + 4 Tứ Bất Tử + 2 Tokens)
+// Bản dịch tiếng Anh đồng bộ đủ 208 lá bài Hào Kiệt Sử Việt (18 Archetype + 15 Staples + 4 Tứ Bất Tử + 2 Tokens)
 
 export const CARDS_EN = Object.freeze({
   // 1. Lam Sơn (lam_son — 14)
   le_loi: { name: 'Lê Lợi', text: 'Once per turn when Normal Summoned: add 1 "Thuận Thiên Sword" from your Deck to your hand.' },
   le_loi_binh_dinh_vuong: { name: 'Lê Lợi · Pacification King', text: 'Once per turn when Normal Summoned: add 1 "Thuận Thiên Sword" from your Graveyard to your hand.' },
   le_lai: { name: 'Lê Lai', text: 'Quick Effect (Speed 2): Tribute this card; target 1 other face-up monster you control, it gains 600 ATK and 600 DEF until end of turn.' },
-  nguyen_trai: { name: 'Nguyễn Trãi', text: 'Once per turn when Normal Summoned: add 1 Spell card (except "Proclamation of Victory") from your Deck to your hand.' },
+  nguyen_trai: { name: 'Nguyễn Trãi', text: 'Once per turn when Normal Summoned: add 1 Quick-Play Spell from your Deck to your hand.' },
   nguyen_chich: { name: 'Nguyễn Chích', text: 'Once per turn when Normal Summoned: add 1 Field Spell from your Deck to your hand.' },
   nguyen_xi: { name: 'Nguyễn Xí', text: 'Founding hero of Lam Sơn who leads the vanguard charge.' },
   nghia_quan_lam_son: { name: 'Lam Sơn Rebel', text: 'Elite freedom fighters from the Thanh Hóa highlands with fierce resolve.' },
@@ -22,7 +22,7 @@ export const CARDS_EN = Object.freeze({
   tran_quang_khai: { name: 'Trần Quang Khải', text: 'Renowned scholar-general of the Trần Dynasty, razor-sharp in battle.' },
   tran_binh_trong: { name: 'Trần Bình Trọng', text: 'Once per turn when this card is destroyed and sent to the Graveyard: draw 1 card.' },
   tran_quoc_toan: { name: 'Trần Quốc Toản', text: 'When declaring an attack against a monster with higher ATK: this card gains 200 ATK until end of turn.' },
-  tran_quoc_toan_pha_dich: { name: 'Trần Quốc Toản · Vanguard', text: 'Once per turn when declaring an attack against a monster with higher ATK: this card gains 200 ATK until end of turn.' },
+  tran_quoc_toan_pha_dich: { name: 'Trần Quốc Toản · Vanguard', text: 'Once per turn when declaring an attack against a monster with higher ATK: this card gains 500 ATK until end of turn.' },
   pham_ngu_lao: { name: 'Phạm Ngũ Lão', text: 'Continuous: while you control another monster, this card gains 100 ATK.' },
   pham_ngu_lao_dong_a: { name: 'Phạm Ngũ Lão · Đông A', text: 'Continuous: while you control another monster sharing a Tribe with this card, it gains 200 ATK.' },
   hao_khi_dong_a: { name: 'Đông A Heroic Spirit', text: 'Fusion: "Trần Hưng Đạo" + "Phạm Ngũ Lão". Once per turn when Fusion Summoned: target and banish 1 face-up opponent monster.' },
@@ -57,14 +57,14 @@ export const CARDS_EN = Object.freeze({
   thuy_binh_dong_bo_dau: { name: 'Đông Bộ Đầu Sailor', text: 'Elite river-fleet marines guarding the Đông Bộ Đầu wharf on the Red River.' },
   song_tuong_thuy_chien: { name: 'Twin Naval Generals', text: 'Fusion: "Yết Kiêu" + "Dã Tượng". Once per turn when Fusion Summoned: destroy 1 opponent Spell/Trap. Once per turn (Quick, Speed 2): target 1 face-up opponent monster; it loses 200 ATK until end of turn and changes to DEF.' },
   long_ho_bach_dang: { name: 'Dragon-Tiger of Bạch Đằng', text: 'Fusion: "Ngô Quyền" + "Trần Nhật Duật". Once per turn (Quick, Speed 2): discard 1 card; target 1 face-up opponent monster, change it to DEF and it loses 300 ATK until end of turn.' },
-  thuy_tran_coc_ngam: { name: 'Submerged Stake Formation', text: 'Normal Trap (once per turn): When the opponent Special Summons a monster: that monster loses 500 ATK until end of turn.' },
+  thuy_tran_coc_ngam: { name: 'Submerged Stake Formation', text: 'Normal Trap (once per turn): When the opponent Special Summons a monster: that monster loses 1000 ATK until end of turn.' },
 
   // 6. Tây Sơn (tay_son — 10)
   quang_trung: { name: 'Quang Trung', text: 'Piercing. When this card destroys an opponent monster by battle: inflict 200 damage to the opponent.' },
-  hoang_de_quang_trung_ngoc_hoi: { name: 'Emperor Quang Trung · Ngọc Hồi', text: 'Piercing. Unstoppable vanguard commander who shattered the Ngọc Hồi fortifications.' },
+  hoang_de_quang_trung_ngoc_hoi: { name: 'Emperor Quang Trung · Ngọc Hồi', text: 'Piercing. Once per turn when summoned face-up: target and destroy 1 Defense Position monster your opponent controls.' },
   bui_thi_xuan: { name: 'Bùi Thị Xuân', text: 'Piercing. When this card declares an attack: it gains 100 ATK until end of turn.' },
   nguyen_nhac_tay_son: { name: 'Nguyễn Nhạc · Tây Sơn', text: 'Once per turn when Normal Summoned: add 1 "Lightning March" from your Graveyard to your hand.' },
-  nguyen_lu_tay_son: { name: 'Nguyễn Lữ · Tây Sơn', text: 'Once per turn when declaring an attack against a monster: the target loses 200 DEF until end of turn.' },
+  nguyen_lu_tay_son: { name: 'Nguyễn Lữ · Tây Sơn', text: 'Once per turn when declaring an attack against a monster: the target loses 200 ATK and 200 DEF until end of turn.' },
   tuong_binh_tay_son: { name: 'Tây Sơn War Elephant', text: 'Armored war elephants crashing through enemy lines.' },
   phao_thu_than_cong: { name: 'Imperial Cannoneer', text: 'Thunderous artillery unit that shakes the battlefield.' },
   than_toc_tay_son: { name: 'Tây Sơn Lightning Host', text: 'Fusion: "Quang Trung" + "Bùi Thị Xuân". Piercing. Once per turn when Fusion Summoned: inflict 600 damage to the opponent.' },
@@ -88,13 +88,13 @@ export const CARDS_EN = Object.freeze({
   hoang_trieu_hong_duc_lenh: { name: 'Imperial Hồng Đức Decree', text: 'Fusion: "Lê Thánh Tông" + "Đào Duy Từ · Grand Sage". Once per turn when Fusion Summoned: monsters you control sharing an Element/Archetype gain 200 ATK until end of turn.' },
 
   // 9. Sơn Nam Myth (son_nam_myth — 7)
-  lac_long_quan: { name: 'Lạc Long Quân', text: 'When Normal Summoned: target and banish 1 card in the opponent Graveyard; monsters you control sharing an Element/Archetype gain 200 ATK until end of turn.' },
-  thanh_giong: { name: 'Saint Gióng', text: 'Ritual Summon with "Manifestation of Saint Gióng". Piercing. Once per turn when Ritual Summoned: target and destroy 1 opponent monster and 1 opponent Spell/Trap (both targets required).' },
+  lac_long_quan: { name: 'Lạc Long Quân', text: 'When Normal Summoned: target and banish 1 card in the opponent Graveyard (if any); monsters you control sharing an Element/Archetype gain 200 ATK until end of turn.' },
+  thanh_giong: { name: 'Saint Gióng', text: 'Ritual Summon with "Manifestation of Saint Gióng". Piercing. Once per turn when Ritual Summoned: target and destroy 1 opponent monster and/or 1 opponent Spell/Trap (whichever exists).' },
   son_tinh: { name: 'Mountain Deity (Sơn Tinh)', text: 'Ritual Summon with "Tản Viên Offering". Once per turn when Ritual Summoned: destroy the opponent Field Spell (if any) and all your monsters gain 200 ATK/DEF until end of turn.' },
-  au_co_tien_rong: { name: 'Âu Cơ · Immortal Mother', text: 'Ritual Summon with "Legend of Mount Tản". Once per turn when Ritual Summoned: gain 400 LP and all your monsters gain 200 DEF until end of turn.' },
+  au_co_tien_rong: { name: 'Âu Cơ · Immortal Mother', text: 'Ritual Summon with "Legend of Mount Tản". Once per turn when Ritual Summoned: gain 400 LP and all your monsters gain 200 DEF until the end of your opponent\'s turn.' },
   thanh_giong_hien_linh: { name: 'Manifestation of Saint Gióng', text: 'Ritual Spell (once per turn): Tribute monsters from your hand/field with total Levels ≥ 8 to Ritual Summon "Saint Gióng" from your hand.' },
   le_te_tan_vien: { name: 'Tản Viên Offering', text: 'Ritual Spell (once per turn): Tribute monsters from your hand/field with total Levels ≥ 7 to Ritual Summon "Mountain Deity (Sơn Tinh)" from your hand.' },
-  truyen_thuyet_nui_tan: { name: 'Legend of Mount Tản', text: 'Ritual Spell (once per turn): Tribute monsters from your hand/field with total Levels ≥ 7 to Ritual Summon "Âu Cơ · Immortal Mother" from your hand.' },
+  truyen_thuyet_nui_tan: { name: 'Legend of Mount Tản', text: 'Ritual Spell (once per turn): Tribute monsters from your hand/field to Ritual Summon "Âu Cơ · Immortal Mother" (total Levels ≥ 7) or "Golden Tortoise Guardian" (total Levels ≥ 8) from your hand.' },
 
   // 10. Văn Lang · Âu Lạc (van_lang_au_lac — 10)
   hai_ba_trung: { name: 'Trưng Sisters', text: 'Once per turn when Normal Summoned: you may Special Summon 1 Level 4 or lower monster from your hand in your chosen position (face-up ATK, face-up DEF, or face-down DEF).' },
@@ -124,26 +124,27 @@ export const CARDS_EN = Object.freeze({
   ton_that_thuyet_can_vuong: { name: 'Tôn Thất Thuyết · Cần Vương', text: 'Once per turn when Normal Summoned: Set 1 Trap from your Graveyard to your field (cannot activate this turn).' },
   hich_can_vuong_bat_khuat: { name: 'Unyielding Cần Vương Edict', text: 'Fusion: "Phan Đình Phùng" + "Tôn Thất Thuyết · Cần Vương". Once per turn when Fusion Summoned: Special Summon 1 Level 4 or lower monster from your Graveyard in face-up DEF.' },
 
-  // 13. Universal Staples (14)
+  // 13. Universal Staples (15)
   tap_kich_dem: { name: 'Night Raid', text: 'Quick-Play Spell: Target and destroy 1 opponent Spell/Trap.' },
   ke_nghi_binh: { name: 'Feint Stratagem', text: 'Quick-Play Spell: Target 1 face-up monster on the field; change it to face-up DEF or face-down DEF.' },
   hoa_cong_pha_trai: { name: 'Fire Raid', text: 'Normal Spell: Target and destroy 1 opponent Spell/Trap, then inflict 100 damage to the opponent.' },
-  loi_dinh_dot_kich: { name: 'Thunderbolt Strike', text: 'Normal Spell: Discard 1 card (cost); target and destroy 1 face-up opponent monster with 2500 or less ATK.' },
+  loi_dinh_dot_kich: { name: 'Thunderbolt Strike', text: 'Normal Spell: Discard 1 card (cost); target and destroy 1 face-up opponent monster with 1900 or less ATK.' },
   chieu_hien_dai_si: { name: 'Summon the Wise', text: 'Normal Spell (once per turn): Draw 2 cards, then discard 1 card from your hand.' },
-  hoi_sinh_hao_kiet: { name: 'Revive the Fallen Hero', text: 'Normal Spell: Target 1 monster in either Graveyard; Special Summon it to your field in face-up ATK or DEF. Fusion/Ritual monsters must have been properly summoned first.' },
-  doat_luong_thao: { name: 'Seize Provisions', text: 'Normal Trap: Target and destroy 1 opponent Spell/Trap.' },
+  hoi_sinh_hao_kiet: { name: 'Revive the Fallen Hero', text: 'Normal Spell (once per turn): Target 1 non-Divine monster in either Graveyard; Special Summon it to your field in face-up ATK or DEF. Fusion/Ritual monsters must have been properly summoned first.' },
+  doat_luong_thao: { name: 'Seize Provisions', text: 'Normal Trap: Target and destroy 1 opponent Spell/Trap, then inflict 200 damage to the opponent.' },
   hao_sau_thanh_cao: { name: 'Deep Moat & High Wall', text: 'Normal Trap (once per turn): When the opponent declares a direct attack: Special Summon 1 Level 4 or lower monster from your Graveyard in face-up DEF, and all face-up monsters you control permanently gain 200 DEF.' },
   luu_day_ngoai_xam: { name: 'Banish the Invaders', text: 'Normal Trap: When an opponent monster declares an attack: pay 800 LP; temporarily banish 1 face-up opponent monster until the End Phase.' },
-  hon_thieng_song_nui: { name: 'Sacred Spirit of the Land', text: 'Continuous Trap (once per turn): On activation, target 1 Level 4 or lower monster in your Graveyard and Special Summon it.' },
+  hon_thieng_song_nui: { name: 'Sacred Spirit of the Land', text: 'Normal Trap (once per turn): On activation, target 1 Level 4 or lower monster in your Graveyard and Special Summon it.' },
   thien_menh_chieu: { name: 'Heavenly Mandate Decree', text: 'Counter Trap (once per turn): When the opponent activates a Trap: pay 500 LP; negate the activation and destroy it.' },
   pha_tran_than_phao: { name: 'Cannon Breaker', text: 'Counter Trap (once per turn): When the opponent activates a Spell: discard 1 card; negate the activation and destroy it.' },
   chan_dung_tien_quan: { name: 'Halt the Advance', text: 'Counter Trap (once per turn): When the opponent activates any card/effect: pay 1500 LP; negate the activation and destroy it.' },
   phan_kich_than_toc: { name: 'Swift Counterstrike', text: 'Normal Trap: When an opponent monster declares an attack: destroy all Attack Position monsters your opponent controls.' },
+  cuong_phong_quet_trai: { name: 'Typhoon Over the Camp', text: 'Normal Spell (limit 1): Destroy all Spells and Traps your opponent controls.' },
 
   // 14. Divine Independent — Four Immortals (4)
-  tan_vien_son_thanh: { name: 'Mount Tản Viên Saint', text: 'Divine Spirit (requires 3 tributes to Normal Summon; cannot be targeted or destroyed by Spells/Traps). Once per turn (Main Phase): Tribute 2 other monsters you control to destroy all opponent monsters and inflict 4000 damage; this card cannot attack this turn.' },
+  tan_vien_son_thanh: { name: 'Mount Tản Viên Saint', text: 'Divine Spirit (requires 3 tributes to Normal Summon; cannot be targeted or destroyed by Spells/Traps). Once per turn (Main Phase): Tribute 2 other monsters you control to destroy all opponent monsters; this card cannot attack this turn.' },
   phu_dong_thien_vuong: { name: 'Heavenly King of Phù Đổng', text: 'Divine Spirit (requires 3 tributes to Normal Summon; cannot be targeted or destroyed by Spells/Traps). ATK/DEF equal your hand size × 1000. When the opponent summons a face-up monster: reduce its ATK (Attack Pos.) or DEF (Defense Pos.) by 2000; if reduced to 0, destroy it.' },
-  chu_dong_tu_dao_hanh: { name: 'Immortal Chử Đồng Tử', text: 'Divine Spirit (requires 3 tributes to Normal Summon; cannot be targeted or destroyed by Spells/Traps). When Summoned, you may pay LP down to 100 to gain ATK/DEF equal to the LP paid. Main Phase: Pay 1000 LP to target and destroy 1 opponent monster.' },
+  chu_dong_tu_dao_hanh: { name: 'Immortal Chử Đồng Tử', text: 'Divine Spirit (requires 3 tributes to Normal Summon; cannot be targeted or destroyed by Spells/Traps). When Summoned, you may pay LP down to 100 to gain ATK/DEF equal to the LP paid. Once per turn (Main Phase): Pay 1000 LP to target and destroy 1 opponent monster.' },
   lieu_hanh_thanh_mau: { name: 'Holy Mother Liễu Hạnh', text: 'Supreme Divine Spirit (cannot be targeted or destroyed by Spells/Traps; cannot be revived). Must be Special Summoned from hand by tributing Mount Tản Viên Saint, Heavenly King of Phù Đổng, and Immortal Chử Đồng Tử on your field: You win the Duel immediately, and this summon cannot be negated!' },
 
   // 15. Thần Phù Đại Việt (than_phu — 12)
@@ -158,7 +159,13 @@ export const CARDS_EN = Object.freeze({
   than_phu_cong_kich: { name: 'Arcane Talisman Barrage', text: 'Activate only while you control a face-up "Archmage Nguyễn Minh Không": destroy all Spells and Traps your opponent controls.' },
   ngan_mui_phi_dao: { name: 'Thousand Spirit Daggers', text: 'Activate only while you control a face-up "Archmage Nguyễn Minh Không": target and destroy 1 opponent monster.' },
   non_la_an_than: { name: 'Illusion Conical Hats', text: 'Once per turn when the opponent declares an attack: negate the attack and summon up to 2 Illusion Hat Tokens (0/0, DEF, destroyed at End Phase).' },
-  vong_kim_toa: { name: 'Golden Binding Circle', text: 'Target 1 face-up opponent monster: while this Trap remains face-up, that monster cannot attack or change battle position. Destroy this card when that monster leaves the field.' },
+  vong_kim_toa: { name: 'Golden Binding Circle', text: 'Target 1 face-up opponent monster: while this Trap remains face-up, that monster loses 500 ATK and cannot attack or change battle position. Destroy this card when that monster leaves the field.' },
+  thiet_thuan_ho_ve: { name: 'Iron Shield Guardian', text: 'While face-down, when targeted by a single-target Spell: flip to face-up DEF and negate that Spell. If attacked, change to ATK after the Damage Step.' },
+  thien_kiem_phong_tran: { name: 'Heavenly Swords of Sealing', text: 'Normal Spell (limit 1): Flip all opponent monsters face-up; remains on field for 3 of your opponent\'s turns preventing them from declaring attacks, then destroys itself.' },
+  song_ong_phan_chu: { name: 'Twin Counter Cylinders', text: 'Normal Trap (limit 1): When an opponent\'s monster declares an attack: negate the attack and inflict damage to your opponent equal to its ATK.' },
+  linh_cau_bat_hoai: { name: 'Indestructible Spirit Orb', text: 'Cannot be destroyed by battle. If attacked while face-down: the attacker\'s controller takes 1000 damage after damage calculation.' },
+  bi_kip_than_chu: { name: 'Arcane Formula Scroll', text: 'Equip Spell: Equip only to "Archmage Nguyễn Minh Không" or "Celestial Maiden Giáng Hương"; it gains 700 ATK. When sent from the field to the GY: gain 1000 LP.' },
+  hac_phu_ky_si: { name: 'Dark Talisman Paladin', text: 'Fusion: "Archmage Nguyễn Minh Không" + "Thạch Sanh the Demon Slayer". When a Spell is activated: discard 1 card; negate and destroy it. Gains 500 ATK for each Mythic monster on the field and in both GYs.' },
 
   // 16. Bạch Long Cơ Quan (long_co — 13)
   bach_long_giang: { name: 'White Dragon of the River', text: 'Legendary white dragon soaring over Đại Việt, wielding unmatched Level 8 destructive power (up to 3 copies).' },
@@ -173,21 +180,28 @@ export const CARDS_EN = Object.freeze({
   chua_te_long_toc: { name: 'Lord of the Dragon Clan', text: 'Continuous: while face-up on the field, neither player can target Mythic monsters with card effects.' },
   sao_goi_rong: { name: 'Flute of Dragon Calling', text: 'Once per turn while you control face-up "Lord of the Dragon Clan": Special Summon up to 2 Mythic monsters from your hand.' },
   bao_liet_long_tuc: { name: 'White Dragon Burst Stream', text: 'Activate only while you control face-up "White Dragon of the River": destroy all opponent monsters; "White Dragon of the River" cannot attack this turn.' },
-  doc_trung_diet_binh: { name: 'Plague Virus Ambush', text: 'Tribute 1 face-up monster you control with 1500 or less ATK: destroy all face-up opponent monsters with 1500 or more ATK and discard all monsters with 1500 or more ATK from opponent\'s hand.' },
+  doc_trung_diet_binh: { name: 'Plague Virus Ambush', text: 'Tribute 1 face-up monster you control with 1500 or less ATK: destroy all face-up opponent monsters with 1500 or more ATK.' },
+  loi_hac_co: { name: 'Dark Mechanism Core', text: 'Normal Spell: Discard 1 card; target 1 face-up monster on the field and banish it.' },
+  gian_luoc_co_quan: { name: 'Streamline Automaton', text: 'Normal Spell: Discard 1 card; reduce the Levels of all monsters in your hand by 2 until end of turn.' },
+  co_quan_tinh_lang: { name: 'Silent Automaton', text: 'Normal Spell: Target 1 Normal Monster in your Graveyard; Special Summon it in Defense Position, but it cannot attack.' },
+  hoan_hon_doat_xa: { name: 'Soul Transference', text: 'Normal Spell: Target 1 opponent monster; this turn, if you Tribute a monster, you must Tribute that monster. You cannot conduct your Battle Phase this turn.' },
+  vong_lua_diet_vong: { name: 'Ring of Annihilation', text: 'Normal Trap (limit 1, once per turn): During your opponent\'s turn, destroy 1 face-up opponent monster with ATK ≤ opponent\'s LP; take damage equal to its original ATK, then inflict the same damage to your opponent.' },
+  hai_ma_co_quan: { name: 'Automaton Sea Horse', text: 'Continuous: Counts as 2 Tributes for the Tribute Summon of a Metal monster.' },
 
   // 17. Hảo Hán Đỏ Đen (hao_han — 12)
   thach_nhan_pha_tran: { name: 'Stone Sentinel Jinzo', text: 'Continuous: while face-up on the field, Traps cannot be activated and all face-up Traps on both fields are negated.' },
   hac_long_da_trach: { name: 'Black Dragon of Dạ Trạch', text: 'Fierce crimson-eyed black dragon lurking in the Dạ Trạch marshes, brimming with fierce potential.' },
   rong_con: { name: 'Hatchling Dragon', text: 'A young dragon brimming with latent power — capable of evolving into the Millennial Dragon through time magic.' },
-  ong_but_thoi_gian: { name: 'Sage of Time', text: 'Once per turn (Main Phase): toss a coin. Heads: destroy all opponent monsters (evolving Hatchling Dragon into Millennial Dragon from Extra). Tails: destroy all your monsters and take half their total ATK as damage.' },
+  ong_but_thoi_gian: { name: 'Sage of Time', text: 'Once per turn (Main Phase): call Heads or Tails and flip a coin. Call right: destroy all opponent monsters (evolving Hatchling Dragon into Millennial Dragon from Extra). Call wrong: destroy all your monsters and take damage equal to half the total ATK of face-up monsters destroyed.' },
   thien_nien_long: { name: 'Millennial Dragon', text: 'Fusion: "Hatchling Dragon" + "Sage of Time". An ancient dragon awakened by the flow of a thousand years.' },
   hoa_kiem_si: { name: 'Flame Swordsman', text: 'Fusion: "Flame Spirit" + "Forest Broadsword". A blazing swordsman who cleaves through the frontline.' },
   hoa_linh: { name: 'Flame Spirit', text: 'Ancient spirit wielding ancestral fire, Fusion material for Flame Swordsman.' },
   dao_khach_son_lam: { name: 'Forest Broadsword', text: 'Wandering mountain blade master, Fusion material for Flame Swordsman.' },
-  dan_trau_co_lau: { name: 'Reed-Flag Buffalo Herd', text: 'Quick-Play (once per turn): summon up to 4 Buffalo Tokens (0/0, DEF, cannot be tributed for Normal Summon); you cannot Normal Summon this turn.' },
+  dan_trau_co_lau: { name: 'Reed-Flag Buffalo Herd', text: 'Quick-Play Spell: Special Summon 4 "Reed-Flag Buffalo Tokens" (Earth / Lv 1 / ATK 0 / DEF 0) in Defense Position (requires 4 empty Monster Zones). They cannot be Tributed for a Tribute Summon. You cannot Summon other monsters the turn you activate this card (but you can Normal Set).' },
   xuc_xac_may_man: { name: 'Graceful Dice', text: 'Quick-Play Spell: roll a 6-sided die; all face-up monsters you control gain ATK and DEF equal to the result × 100 until end of turn.' },
   xuc_xac_doat_menh: { name: 'Skull Dice', text: 'Normal Trap: roll a 6-sided die; all face-up opponent monsters lose ATK and DEF equal to the result × 100 until end of turn.' },
-  cuop_trai: { name: 'Camp Plunder', text: 'Normal Spell (once per turn): pay 1000 LP; target 1 Level 6 or lower monster in your opponent\'s Graveyard and Special Summon it to your field in ATK.' },
+  cuop_trai: { name: 'Camp Plunder', text: 'Normal Spell (once per turn): pay 500 LP; target 1 Level 6 or lower monster in your opponent\'s Graveyard and Special Summon it to your field in ATK.' },
+  loi_dao: { name: 'Thunder Sabre', text: 'Equip Spell: Equip only to a Warrior-type monster (Vanguard, Rebel, General, Guardian, Cavalry, Royal Guard); it gains 800 ATK. While face-up, all Water monsters on the field lose 500 ATK.' },
 
   // 18. Âm Ty Địa Phủ (am_ty — 13)
   cu_linh_hoa_nguc: { name: 'Infernal Lava Golem', text: 'Must be Special Summoned from hand to your OPPONENT\'s field by tributing 2 opponent monsters (uses your Normal Summon). Each Standby Phase of its controller: that controller takes 1000 damage.' },
@@ -196,8 +210,8 @@ export const CARDS_EN = Object.freeze({
   da_xoa_khoan_hon: { name: 'Soul-Piercing Yaksha', text: 'If all monsters your opponent controls are face-up with 1600 or more ATK, this card can attack your opponent directly.' },
   hang_quan_tai: { name: 'Row of Coffins', text: 'Continuous Spell: each time an opponent monster is sent to the Graveyard, inflict 300 LP damage to the opponent.' },
   banh_xe_luan_hoi: { name: 'Wheel of Samsara', text: 'Continuous Trap: target 1 face-up opponent monster; it cannot attack or change position, and during each of your Standby Phases inflict 500 damage to the opponent. Destroy if that monster leaves the field.' },
-  xich_am_hon: { name: 'Soul-Binding Chains', text: 'Continuous Trap: Special Summon this card to your Monster Zone in DEF (0 ATK / 3000 DEF, cannot attack).' },
-  so_sinh_tu_d: { name: 'Ledger of Fate · Letter D', text: 'Continuous Trap (D-E-A-T-H): while face-up, at the end of each opponent turn automatically places Death Talismans E → A → T → H from hand/deck. Complete all 5 to win! If any leaves the field, send all to GY.' },
+  xich_am_hon: { name: 'Soul-Binding Chains', text: 'Continuous Trap: Special Summon this card to your Monster Zone in DEF (Level 4, 0 ATK / 2000 DEF, cannot attack).' },
+  so_sinh_tu_d: { name: 'Ledger of Fate · Letter D', text: 'Continuous Trap (D-E-A-T-H): at the end of each opponent\'s turn, automatically places Death Talismans E, A, T, H face-up in order from the owner\'s hand/Deck. Complete all 5 to win! If any leaves the field, send all to GY.' },
   tu_phu_e: { name: 'Death Talisman · Letter E', text: 'Second letter of D-E-A-T-H (max 1 copy). Cannot be played manually; placed face-up automatically by "Ledger of Fate · Letter D".' },
   tu_phu_a: { name: 'Death Talisman · Letter A', text: 'Third letter of D-E-A-T-H (max 1 copy). Cannot be played manually; placed face-up automatically by "Ledger of Fate · Letter D".' },
   tu_phu_t: { name: 'Death Talisman · Letter T', text: 'Fourth letter of D-E-A-T-H (max 1 copy). Cannot be played manually; placed face-up automatically by "Ledger of Fate · Letter D".' },
@@ -214,10 +228,19 @@ export const CARDS_EN = Object.freeze({
   sam_lam_than_tuong: { name: 'Forest Elemental Hero', text: 'Fusion: Wood + Water Elemental Hero. During each of your Standby Phases: gain 300 LP.' },
   dung_nham_than_tuong: { name: 'Magma Elemental Hero', text: 'Fusion: Fire + Earth Elemental Hero. Once per turn when Summoned: target and destroy 1 Defense Position monster your opponent controls.' },
   hoa_duc_than_tuong: { name: 'Flamewing Elemental Hero', text: 'Fusion: Wood + Fire Elemental Hero. When this card destroys an opponent monster by battle and sends it to the GY: inflict damage equal to its original ATK.' },
-  ngu_hanh_chi_ton: { name: 'Supreme Five Elements Hero', text: 'Fusion: Metal + Wood + Water + Fire + Earth Elemental Hero. Continuous: cannot be destroyed by opponent card effects.' },
+  ngu_hanh_chi_ton: { name: 'Supreme Five Elements Hero', text: 'Fusion: Metal + Wood + Water + Fire + Earth Elemental Hero. Continuous: cannot be destroyed by opponent card effects. When Fusion Summoned: destroy all monsters your opponent controls.' },
   hieu_trieu_than_tuong: { name: 'Hero Emergency Call', text: 'Normal Spell (once per turn): search 1 "Five Elements Hero" monster from your Deck to your hand.' },
   ngu_hanh_tran: { name: 'Five Elements Citadel', text: 'Field Spell: when a "Five Elements Hero" monster you control attacks a monster with higher ATK, it gains 500 ATK during battle.' },
   ho_tuong: { name: 'Hero Guard', text: 'Normal Trap: when a "Five Elements Hero" monster you control is targeted for an attack, negate that attack.' },
+  da_tam_than_tuong: { name: 'Wildheart Elemental Hero', text: 'Continuous: Unaffected by Trap effects.' },
+  dao_phong_than_tuong: { name: 'Bladedge Elemental Hero', text: 'Piercing battle damage against Defense Position monsters.' },
+  quang_duc_than_tuong: { name: 'Shining Flare Elemental Hero', text: 'Fusion: Flamewing + Metal Elemental Hero. Gains 300 ATK for each "Five Elements Hero" monster in your GY. When it destroys a monster by battle: inflict damage equal to its original ATK.' },
+  cuong_phong_than_tuong: { name: 'Tempest Elemental Hero', text: 'Fusion: Wood + Metal + Water Elemental Hero. Main Phase: send 1 other card you control to the GY and target 1 monster you control; it cannot be destroyed by battle while this card remains face-up on the field.' },
+  kim_loi_than_tuong: { name: 'Plasma Vice Elemental Hero', text: 'Fusion: Bladedge + Metal Elemental Hero. Piercing. Once per turn (Main Phase): discard 1 card; target and destroy 1 Attack Position monster your opponent controls.' },
+  da_dao_than_tuong: { name: 'Wildedge Elemental Hero', text: 'Fusion: Wildheart + Bladedge Elemental Hero. Can attack all monsters your opponent controls, once each.' },
+  loi_thach_cu_than: { name: 'Thunder Giant Elemental Hero', text: 'Fusion: Metal + Earth Elemental Hero. Once per turn (Main Phase): discard 1 card; target and destroy 1 face-up monster on the field with original ATK less than this card\'s ATK.' },
+  hoi_khi_dung_hop: { name: 'Fusion Spirit Recovery', text: 'Normal Spell: Target 1 "Heroic Spirit Fusion" and 1 monster used as Fusion Material in your Graveyard; add them to your hand.' },
+  ky_tich_dung_hop: { name: 'Miracle Spirit Fusion', text: 'Normal Spell: Fusion Summon 1 "Five Elements Hero" Fusion Monster from your Extra Deck by banishing its materials from your field or Graveyard.' },
 
   // 20. Ngũ Linh Thần Tổ (ngu_linh_than_to — 5)
   ngu_linh_than_thu: { name: 'Divine Crown · Five Ancestors', text: 'Head Piece (max 1 copy). Assemble all 5 pieces in your hand to win immediately (2v2: team wins)! Once per turn when Normal Summoned: search 1 Five Ancestors piece from your Deck to hand, then discard 1 non-piece card.' },

@@ -2,19 +2,22 @@
 
 import { getCardDef } from '../data/cards.js';
 import { getCardName, getLocale, getPhaseLabel, tr } from '../i18n.js';
-import { formatClockSeconds } from '../engine/clock.js';
+import { formatClockSeconds, getDisplayClockSeconds } from '../engine/clock.js';
 import { getTagEffectiveStats, inspectTagSetCardUsability } from '../engine/tag_effects.js';
 import { TAG_SEAT_LABELS, teamOf } from '../engine/tag_state.js';
 import { createCardBackSvg, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
+import { TAG_CENTER_POPUP_TYPES } from './duel_ux.js';
 
 export function renderSeatHudCard(pl, { isActive, isViewer, isPartner, clockSlot, isClockRunning }) {
   const pct = Math.max(0, Math.min(100, (pl.lp / 8000) * 100));
   const loc = getLocale();
   const teamCls = (isViewer || isPartner) ? 'team-ally' : 'team-opp';
   const roleTag = isViewer ? tr('Bạn', 'You') : isPartner ? tr('Đồng đội', 'Ally') : tr('Đối thủ', 'Opp');
-  const turnText = clockSlot ? formatClockSeconds(clockSlot.turnRemainingSec) : '1:30';
-  const reserveText = clockSlot ? formatClockSeconds(clockSlot.reserveRemainingSec) : '3:00';
-  const lowClock = Boolean(clockSlot && clockSlot.turnRemainingSec <= 15 && isClockRunning);
+  const remSec = getDisplayClockSeconds(clockSlot);
+  const turnText = formatClockSeconds(remSec);
+  const warns = clockSlot?.slowPlayWarnings || 0;
+  const lowClock = Boolean(remSec <= 20 && isClockRunning);
+  const warnTag = warns > 0 ? ` · ⚠${warns}` : '';
   const status = pl.eliminated ? `<span class="tag-elim-pill">${tr('LOẠI', 'OUT')}</span>`
     : isActive ? `<span class="turn-tag">${tr('Đang lượt', 'Turn')}</span>`
     : `<span class="tag-role-pill">${escapeHtml(roleTag)}</span>`;
@@ -33,8 +36,7 @@ export function renderSeatHudCard(pl, { isActive, isViewer, isPartner, clockSlot
     </div>
     <div class="lp-bar"><div class="lp-fill${pct <= 30 ? ' low' : ''}" style="width:${pct}%"></div></div>
     <div class="hud-clock-row${lowClock ? ' low' : ''}">
-      <span class="clock-pill main${isClockRunning ? ' running' : ''}">⏱ ${turnText}</span>
-      <span class="clock-pill reserve">R ${reserveText}</span>
+      <span class="clock-pill main${isClockRunning ? ' running' : ''}${warns > 0 ? ' warned' : ''}" title="${tr('Thời gian lượt (~3:00, combo tự nới tối đa 5:00 · Lần 1: cảnh cáo & tự kết lượt, lần 2: xử thua · Trận 50:00 xét LP)', 'Turn Clock (~3:00, extends up to 5:00 on combos · 1st: warning + auto-end, 2nd: game loss · 50:00 match LP tiebreak)')}">⏱ ${turnText}${warnTag}</span>
     </div>
   </article>`;
 }
@@ -89,28 +91,24 @@ export function renderTagSlotHtml(viewState, card, isOpp, zone, boardTeam, ctx) 
 
 export function buildTagPromptDock(viewState, legalActions, viewerSeat, selectedCardUid) {
   const p = viewState.pending, myBoard = viewState.teams[teamOf(viewerSeat)];
-  const btns = legalActions.filter((a) => ['PASS_CHAIN', 'CANCEL_PENDING', 'SKIP_PENDING', 'ACCEPT_TRIGGER', 'DECLINE_TRIGGER', 'CONTACT_FUSION', 'SELECT_OPPONENT', 'SELECT_POSITION', 'SELECT_SEARCH', 'SELECT_FUSION_MONSTER', 'SELECT_FUSION_MATERIAL', 'SELECT_RITUAL_TRIBUTE', 'ORDER_TOP_DECK', 'CANCEL_ATTACK'].includes(a.type) || (a.type === 'REPLAY_ATTACK' && a.targetUid === null));
-  const chainActs = p?.type === 'CHAIN_RESPONSE' ? legalActions.filter((a) => a.type === 'ACTIVATE_EFFECT') : [];
-  const allActs = [...chainActs, ...btns];
+  const handledByCenter = Boolean(p && !p.waiting && TAG_CENTER_POPUP_TYPES.has(p.type));
+  const btns = handledByCenter
+    ? []
+    : legalActions.filter((a) => ['CANCEL_PENDING', 'SKIP_PENDING', 'CONTACT_FUSION', 'SELECT_POSITION', 'CANCEL_ATTACK'].includes(a.type) || (a.type === 'REPLAY_ATTACK' && a.targetUid === null));
+  const allActs = btns;
 
   let bannerHtml = '';
-  if (p) {
+  if (p && !handledByCenter) {
     const label = p.waiting ? tr('Đang chờ kỳ thủ khác quyết định...', 'Waiting for another player...')
-      : p.type === 'CHAIN_RESPONSE' ? tr('Cơ hội Phản đòn (Chain)! Kích hoạt lá úp hoặc Bỏ qua.', 'Chain Window! Activate set card or Pass.')
       : p.type === 'SELECT_TRIBUTE' ? tr(`Chọn ${p.required - (p.selectedUids?.length || 0)} Quái trên sân đội để Hiến tế.`, `Select ${p.required - (p.selectedUids?.length || 0)} monster(s) to Tribute.`)
       : p.type === 'SELECT_COST_TRIBUTE' ? tr(`Chọn ${p.count - (p.selectedUids?.length || 0)} Quái trên sân đội để Hiến tế trả chi phí.`, `Select ${p.count - (p.selectedUids?.length || 0)} monster(s) to Tribute as cost.`)
+      : p.type === 'SELECT_COST_FIELD_GRAVE' ? tr('Chọn 1 lá bài khác trên sân đội gửi xuống Mộ trả chi phí.', 'Select 1 other card on field to send to GY as cost.')
       : p.type === 'SELECT_OPP_TRIBUTE' ? tr(`Chọn ${p.required - (p.selectedUids?.length || 0)} Quái ĐỐI THỦ để Hiến tế.`, `Select ${p.required - (p.selectedUids?.length || 0)} OPPONENT monster(s) to Tribute.`)
-      : p.type === 'SELECT_RITUAL_TRIBUTE' ? tr(`Hiến tế Nghi lễ (${p.currentLevel || 0}/${p.requiredLevel || 0}):`, `Ritual Tribute (${p.currentLevel || 0}/${p.requiredLevel || 0}):`)
-      : p.type === 'CONFIRM_TRIGGER' ? tr(`Kích hoạt hiệu ứng của "${getCardName(getCardDef(p.trigger?.cardId))}"?`, `Activate "${getCardName(getCardDef(p.trigger?.cardId))}"?`)
-      : p.type === 'ORDER_TOP_DECK' ? tr('Xếp lại thứ tự 2 lá đỉnh Bộ bài:', 'Reorder top 2 cards of Deck:')
       : p.type === 'ROLL_DICE' ? tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!')
+      : p.type === 'CHOOSE_COIN' ? tr('Chọn Sấp hoặc Ngửa để tung đồng xu!', 'Call Heads or Tails to flip the coin!')
       : p.type === 'BATTLE_REPLAY' ? tr('Đánh lại (Battle Replay): chọn mục tiêu mới hoặc Hủy.', 'Battle Replay: select new target or Cancel.')
       : p.type === 'SELECT_TARGET' ? tr('Chọn mục tiêu phát sáng trên sân hoặc Mộ.', 'Select a highlighted target.')
-      : p.type === 'SELECT_OPPONENT' ? tr('Chọn đối thủ nhận sát thương hiệu ứng:', 'Choose opponent for effect damage:')
       : p.type === 'SELECT_POSITION' ? tr('Chọn thế Triệu hồi / Đổi thế:', 'Choose Battle Position:')
-      : p.type === 'SELECT_FUSION_MONSTER' ? tr('Chọn Quái Dung Hợp từ Bộ bài Phụ:', 'Select Fusion Monster:')
-      : p.type === 'SELECT_FUSION_MATERIAL' ? tr('Chọn Nguyên liệu Dung Hợp:', 'Select Fusion Material:')
-      : p.type === 'SELECT_SEARCH' ? tr('Chọn lá bài tìm từ Bộ bài:', 'Choose a card from Deck:')
       : p.type === 'DISCARD_HAND_LIMIT' || p.type === 'SELECT_COST_DISCARD' || p.type === 'SELECT_EFFECT_DISCARD' ? tr(`Chọn ${p.count || 1} lá trên tay để bỏ.`, `Discard ${p.count || 1} card(s) from hand.`)
       : '';
     if (label) bannerHtml = `<section class="banner warn">${escapeHtml(label)}</section>`;
@@ -128,6 +126,7 @@ export function buildTagPromptDock(viewState, legalActions, viewerSeat, selected
     if (a.type === 'CONTACT_FUSION') { const ex = viewState.players[viewerSeat]?.extra?.find((e) => e.uid === a.fusionUid); return `${tr('Hợp thể Liên kết', 'Contact Fusion')}: ${ex ? getCardName(getCardDef(ex.id)) : 'Extra'}`; }
     if (a.type === 'ACCEPT_TRIGGER') return tr('Kích hoạt hiệu ứng', 'Activate Effect');
     if (a.type === 'DECLINE_TRIGGER') return tr('Không kích hoạt', 'Decline');
+    if (a.type === 'SELECT_RITUAL_MONSTER') { const c = p?.candidates?.find((x) => x.uid === a.monsterUid); return `${getCardName(getCardDef(c?.id))} (Lv${getCardDef(c?.id)?.level || 0})`; }
     if (a.type === 'SELECT_RITUAL_TRIBUTE') { const c = p?.candidates?.find((x) => x.uid === a.tributeUid); return `${getCardName(getCardDef(c?.id))} (Lv${c?.level || 0})`; }
     if (a.type === 'ORDER_TOP_DECK') return a.order === 'swap' ? tr('Đổi chỗ 2 lá đỉnh', 'Swap Top 2') : tr('Giữ nguyên thứ tự', 'Keep Order');
     if (a.type === 'REPLAY_ATTACK') return `${tr('Đánh trực tiếp', 'Direct')} → ${TAG_SEAT_LABELS[a.targetPlayer]}`;
@@ -178,6 +177,7 @@ export function formatTagLiveAction(maskedEvents, viewState) {
     const who = whoOf(ev.player ?? ev.active);
     if (ev.type === 'ATTACK_DECLARED') return tr(`${who} tuyên bố tấn công!`, `${who} declares an attack!`);
     if (ev.type === 'DICE_ROLLED') return tr(`${who} tung ${getCardName(getCardDef(ev.cardId))} ra ${ev.roll} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`, `${who} rolls ${ev.roll} on ${getCardName(getCardDef(ev.cardId))} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`);
+    if (ev.type === 'COIN_FLIPPED') return tr(`${who} tung đồng xu ${getCardName(getCardDef(ev.cardId))}: ra ${ev.result === 'TAILS' ? 'Sấp' : 'Ngửa'} (${ev.won ? 'Đoán Đúng!' : 'Đoán Sai!'})`, `${who} flips ${getCardName(getCardDef(ev.cardId))}: ${ev.result} (${ev.won ? 'Correct!' : 'Wrong!'})`);
     if (ev.type === 'CARD_ACTIVATED' && ev.cardId) return tr(`${who} kích hoạt ${getCardName(getCardDef(ev.cardId))}`, `${who} activates ${getCardName(getCardDef(ev.cardId))}`);
     if (ev.type === 'MONSTER_SUMMONED') {
       if (ev.faceUp === false || ev.position === 'SET' || !ev.cardId) return tr(`${who} úp 1 Quái vật`, `${who} sets a monster`);

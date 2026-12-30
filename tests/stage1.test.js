@@ -15,19 +15,19 @@ import {
 import { createGame, getLegalActions, applyAction } from '../js/engine/actions.js';
 
 export function registerStage1Tests(test, assert) {
-  test('Dữ liệu có đúng 185 lá bài, mã không trùng và đủ tỷ lệ Main/Extra/Spell/Trap', () => {
-    assert.equal(CARDS.length, 185, 'Tổng số lá phải đúng 185');
-    assert.equal(Object.keys(CARDS_BY_ID).length, 185, 'Mọi ID lá bài phải duy nhất');
+  test('Dữ liệu có đúng 208 lá bài, mã không trùng và đủ tỷ lệ Main/Extra/Spell/Trap', () => {
+    assert.equal(CARDS.length, 208, 'Tổng số lá phải đúng 208');
+    assert.equal(Object.keys(CARDS_BY_ID).length, 208, 'Mọi ID lá bài phải duy nhất');
 
     const monsters = CARDS.filter((c) => c.kind === 'monster');
     const effectMonsters = monsters.filter((c) => c.sub.includes('effect'));
     const spells = CARDS.filter((c) => c.kind === 'spell');
     const traps = CARDS.filter((c) => c.kind === 'trap');
 
-    assert.equal(monsters.length, 126, 'Số quái phải là 126 (104 Main + 22 Extra)');
-    assert.ok(effectMonsters.length >= 85, 'Đa số quái có hiệu ứng rõ ràng');
-    assert.equal(spells.length, 36, 'Số Phép phải là 36');
-    assert.equal(traps.length, 23, 'Số Bẫy phải là 23');
+    assert.equal(monsters.length, 137, 'Số quái phải là 137 (109 Main + 28 Extra)');
+    assert.ok(effectMonsters.length >= 90, 'Đa số quái có hiệu ứng rõ ràng');
+    assert.equal(spells.length, 46, 'Số Phép phải là 46');
+    assert.equal(traps.length, 25, 'Số Bẫy phải là 25');
     assert.equal(CARDS_BY_ID.tran_hung_dao.atk, 3000, 'Trần Hưng Đạo ATK 3000');
     assert.equal(CARDS_BY_ID.quang_trung.atk, 3000, 'Quang Trung ATK 3000 (trần Cấp 7–8 Main Deck)');
   });

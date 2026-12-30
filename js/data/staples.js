@@ -1,4 +1,4 @@
-// Bộ lá bài Đa Dụng (UNIVERSAL_STAPLES — 14 lá) tách biệt hoàn toàn khỏi 16 ARCHETYPE_POOLS và DIVINE_CARDS
+// Bộ lá bài Đa Dụng (UNIVERSAL_STAPLES — 15 lá) tách biệt hoàn toàn khỏi 18 ARCHETYPE_POOLS và DIVINE_CARDS
 
 export const UNIVERSAL_STAPLES = Object.freeze([
   {
@@ -50,10 +50,10 @@ export const UNIVERSAL_STAPLES = Object.freeze([
     staple: true,
     stapleRole: 'removal',
     art: 'assets/cards/loi_dinh_dot_kich.jpg',
-    text: 'Phép Thường: Bỏ 1 lá trên tay (chi phí): chọn phá 1 quái ngửa có ATK ≤ 2500 trên sân địch.',
+    text: 'Phép Thường: Bỏ 1 lá trên tay (chi phí): chọn phá 1 quái ngửa có ATK ≤ 1900 trên sân địch.',
     effects: [{
       on: 'activate', speed: 1, cost: { discard: 1 },
-      target: { side: 'opp', zone: 'monster', faceUp: true, maxAtk: 2500, count: 1 },
+      target: { side: 'opp', zone: 'monster', faceUp: true, maxAtk: 1900, count: 1 },
       do: [{ op: 'destroy' }]
     }]
   },
@@ -78,9 +78,9 @@ export const UNIVERSAL_STAPLES = Object.freeze([
     staple: true,
     stapleRole: 'recovery',
     art: 'assets/cards/hoi_sinh_hao_kiet.jpg',
-    text: 'Phép Thường: Chọn 1 quái vật trong Mộ bất kỳ bên nào, Triệu hồi Đặc biệt về sân mình ở thế Công hoặc Thủ ngửa. Quái Dung hợp/Nghi lễ chỉ hồi sinh được nếu đã từng triệu hồi hợp lệ.',
+    text: 'Phép Thường (mỗi lượt 1 lần): Chọn 1 quái vật (không phải Thần Minh) trong Mộ bất kỳ bên nào, Triệu hồi Đặc biệt về sân mình ở thế Công hoặc Thủ ngửa. Quái Dung hợp/Nghi lễ chỉ hồi sinh được nếu đã từng triệu hồi hợp lệ.',
     effects: [{
-      on: 'activate', speed: 1,
+      on: 'activate', speed: 1, oncePerTurn: true,
       target: { side: 'any', zone: 'grave', kind: 'monster', count: 1 },
       do: [{ op: 'specialSummon', from: 'grave', choosePositions: ['ATK', 'DEF'] }]
     }]
@@ -94,8 +94,8 @@ export const UNIVERSAL_STAPLES = Object.freeze([
     staple: true,
     stapleRole: 'removal',
     art: 'assets/cards/doat_luong_thao.jpg',
-    text: 'Bẫy Thường: Chọn phá 1 lá Phép/Bẫy trên sân địch.',
-    effects: [{ on: 'activate', speed: 2, target: { side: 'opp', zone: 'spellTrapField', count: 1 }, do: [{ op: 'destroy' }] }]
+    text: 'Bẫy Thường: Chọn phá 1 lá Phép/Bẫy trên sân địch, sau đó gây 200 sát thương lên LP địch.',
+    effects: [{ on: 'activate', speed: 2, target: { side: 'opp', zone: 'spellTrapField', count: 1 }, do: [{ op: 'destroy' }, { op: 'damage', side: 'opp', amount: 200 }] }]
   },
   {
     id: 'hao_sau_thanh_cao',
@@ -133,12 +133,12 @@ export const UNIVERSAL_STAPLES = Object.freeze([
     id: 'hon_thieng_song_nui',
     name: 'Hồn Thiêng Sông Núi',
     kind: 'trap',
-    sub: ['continuous'],
+    sub: ['normal'],
     archetype: 'universal',
     staple: true,
     stapleRole: 'recovery',
     art: 'assets/cards/hon_thieng_song_nui.jpg',
-    text: 'Bẫy Liên Tục (mỗi lượt 1 lần): Khi kích hoạt, chọn 1 quái cấp ≤ 4 trong Mộ phe mình Triệu hồi Đặc biệt ra sân.',
+    text: 'Bẫy Thường (mỗi lượt 1 lần): Khi kích hoạt, chọn 1 quái cấp ≤ 4 trong Mộ phe mình Triệu hồi Đặc biệt ra sân.',
     effects: [{
       on: 'activate', speed: 2, oncePerTurn: true,
       target: { side: 'self', zone: 'grave', kind: 'monster', maxLevel: 4, count: 1 },
@@ -206,6 +206,23 @@ export const UNIVERSAL_STAPLES = Object.freeze([
     effects: [{
       on: 'oppAttackDeclared', speed: 2,
       do: [{ op: 'destroy', scope: 'allOppAttackMonsters' }]
+    }]
+  },
+  {
+    id: 'cuong_phong_quet_trai',
+    name: 'Cuồng Phong Quét Trại',
+    kind: 'spell',
+    sub: ['normal'],
+    archetype: 'universal',
+    staple: true,
+    stapleRole: 'removal',
+    maxCopies: 1,
+    art: 'assets/cards/cuong_phong_quet_trai.jpg',
+    text: 'Phép Thường (tối đa 1 bản): Phá hủy toàn bộ Phép và Bẫy trên sân đối thủ.',
+    effects: [{
+      on: 'activate', speed: 1,
+      condition: { minOppSpellTraps: 1 },
+      do: [{ op: 'destroy', scope: 'allOppSpellTraps' }]
     }]
   }
 ]);

@@ -34,8 +34,8 @@ export const LAM_SON_CARDS = Object.freeze([
     id: 'nguyen_trai', name: 'Nguyễn Trãi', kind: 'monster', sub: ['effect'],
     element: 'moc', tribe: ['van_vo'], archetype: 'lam_son',
     level: 3, atk: 1200, def: 1800, art: 'assets/cards/nguyen_trai.jpg',
-    text: 'Mỗi lượt 1 lần khi Triệu hồi Thường: tìm 1 lá Phép bất kỳ (trừ Bình Ngô Đại Cáo) từ Bộ bài lên tay.',
-    effects: [{ on: 'normalSummon', speed: 1, oncePerTurn: true, do: [{ op: 'search', filter: { kind: 'spell', excludeIds: ['binh_ngo_dai_cao'] } }] }]
+    text: 'Mỗi lượt 1 lần khi Triệu hồi Thường: tìm 1 lá Phép Tức Thời từ Bộ bài lên tay.',
+    effects: [{ on: 'normalSummon', speed: 1, oncePerTurn: true, do: [{ op: 'search', filter: { kind: 'spell', sub: 'quick' } }] }]
   },
   {
     id: 'nguyen_chich', name: 'Nguyễn Chích', kind: 'monster', sub: ['effect'],

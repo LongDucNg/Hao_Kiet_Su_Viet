@@ -2,6 +2,7 @@
 
 import { getCardDef } from '../data/cards.js';
 import { rollDie } from './rng.js';
+import { isCardImmuneToSource } from './card_mechanics.js';
 
 export function openDiceRollPending(state, link, op, events) {
   state.pending = {
@@ -28,12 +29,12 @@ export function resolveDiceRollPending(state, action, events, { getMonsters, get
   const perPip = Number(p.perPip) || 100;
   const sign = Number(p.sign) < 0 ? -1 : 1;
   const delta = roll * perPip * sign;
-  const srcKind = getCardDef(p.cardId)?.kind || null;
+  const srcDef = getCardDef(p.cardId), srcKind = srcDef?.kind || null;
   const monsters = getMonsters(state, p.side, p.player) || [];
   const statEvents = [];
 
   for (const m of monsters) {
-    if (!m || !m.faceUp) continue;
+    if (!m || !m.faceUp || isCardImmuneToSource(m, getCardDef(m.id), srcDef)) continue;
     const before = getStats(state, m);
     m.modifiers.push({
       atk: delta,
@@ -41,7 +42,8 @@ export function resolveDiceRollPending(state, action, events, { getMonsters, get
       duration: p.duration || 'endOfTurn',
       sourceUid: p.cardUid,
       sourceCardId: p.cardId,
-      sourceKind: srcKind
+      sourceKind: srcKind,
+      stackable: true
     });
     const after = getStats(state, m);
     statEvents.push({

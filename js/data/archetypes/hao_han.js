@@ -1,4 +1,4 @@
-// Archetype: Hảo Hán Đỏ Đen (hao_han — 12 lá, lấy cảm hứng từ Jounouchi Battle City, dùng RNG có seed)
+// Archetype: Hảo Hán Đỏ Đen (hao_han — 13 lá, lấy cảm hứng từ Jounouchi Battle City, dùng RNG có seed)
 
 export const HAO_HAN_CARDS = Object.freeze([
   {
@@ -23,7 +23,7 @@ export const HAO_HAN_CARDS = Object.freeze([
     id: 'ong_but_thoi_gian', name: 'Ông Bụt Thời Gian', kind: 'monster', sub: ['effect'],
     element: 'tho', tribe: ['uu_si'], archetype: 'hao_han', level: 2, atk: 500, def: 400,
     art: 'assets/cards/ong_but_thoi_gian.jpg',
-    text: 'Mỗi lượt 1 lần (Giai đoạn Chính): tung đồng xu. Thắng: phá toàn bộ quái địch (nếu có Rồng Con sẽ tiến hóa thành Thiên Niên Long từ Extra). Thua: phá toàn bộ quái mình và mất LP bằng nửa tổng ATK quái đã mất.',
+    text: 'Mỗi lượt 1 lần (Giai đoạn Chính): đoán sấp hoặc ngửa rồi tung 1 đồng xu. Đoán đúng: phá toàn bộ quái địch (nếu có Rồng Con sẽ tiến hóa thành Thiên Niên Long từ Extra). Đoán sai: phá toàn bộ quái mình và mất LP bằng nửa tổng ATK các quái ngửa bị phá.',
     effects: [{ on: 'ignition', speed: 1, oncePerTurn: true, do: [{ op: 'timeWizardCoin' }] }]
   },
   {
@@ -55,10 +55,10 @@ export const HAO_HAN_CARDS = Object.freeze([
   {
     id: 'dan_trau_co_lau', name: 'Đàn Trâu Cờ Lau', kind: 'spell', sub: ['quick'],
     element: 'tho', tribe: [], archetype: 'hao_han', art: 'assets/cards/dan_trau_co_lau.jpg',
-    text: 'Mỗi lượt 1 lần: gọi tối đa 4 Trâu Cờ Lau Ảo Ảnh (0/0, thế Thủ, không thể hiến tế Triệu hồi Thường) vào ô quái trống; lượt này bạn không thể Triệu hồi Thường.',
+    text: 'Phép Tức Thời: Triệu hồi Đặc biệt 4 "Trâu Cờ Lau Ảo Ảnh" (Thổ · Cấp 1 · ATK 0/DEF 0) ở thế Thủ (cần 4 ô quái trống). Các Ảo Ảnh này không thể dùng làm Hiến tế cho Triệu hồi Hiến tế. Bạn không thể Triệu hồi quái khác trong lượt kích hoạt lá này (nhưng vẫn có thể Úp Thường).',
     effects: [{
-      on: 'activate', speed: 2, oncePerTurn: true, condition: { minEmptyMonsterSlots: 1, noNormalSummonUsed: true },
-      do: [{ op: 'spawnTokens', tokenId: 'token_trau_co_lau', count: 4, position: 'DEF', cannotTribute: true, lockNormalSummon: true }]
+      on: 'activate', speed: 2, condition: { minEmptyMonsterSlots: 4, noMonsterSummonedThisTurn: true },
+      do: [{ op: 'spawnTokens', tokenId: 'token_trau_co_lau', count: 4, position: 'DEF', cannotTribute: true, lockOtherSummons: true }]
     }]
   },
   {
@@ -82,11 +82,20 @@ export const HAO_HAN_CARDS = Object.freeze([
   {
     id: 'cuop_trai', name: 'Cướp Trại', kind: 'spell', sub: ['normal'],
     element: 'hoa', tribe: [], archetype: 'hao_han', art: 'assets/cards/cuop_trai.jpg',
-    text: 'Mỗi lượt 1 lần: trả 1000 LP, chọn 1 quái vật cấp ≤ 6 trong Mộ đối thủ và Triệu hồi Đặc biệt sang sân bạn ở thế Công.',
+    text: 'Mỗi lượt 1 lần: trả 500 LP, chọn 1 quái vật cấp ≤ 6 trong Mộ đối thủ và Triệu hồi Đặc biệt sang sân bạn ở thế Công.',
     effects: [{
-      on: 'activate', speed: 1, oncePerTurn: true, cost: { lp: 1000 },
+      on: 'activate', speed: 1, oncePerTurn: true, cost: { lp: 500 },
       target: { side: 'opp', zone: 'grave', kind: 'monster', maxLevel: 6, count: 1 },
       do: [{ op: 'stealGraveMonster', position: 'ATK' }]
     }]
+  },
+  {
+    id: 'loi_dao', name: 'Lôi Đao', kind: 'spell', sub: ['equip'],
+    element: 'hoa', tribe: [], archetype: 'hao_han', art: 'assets/cards/loi_dao.jpg',
+    text: 'Phép Trang Bị: Chỉ trang bị cho quái tộc chiến binh (Xung Kích, Nghĩa Quân, Danh Tướng, Vệ Binh, Kỵ Sĩ, Cấm Quân): tăng 800 ATK. Khi lá này còn ngửa, mọi quái Hệ Thủy trên sân giảm 500 ATK.',
+    effects: [
+      { on: 'activate', speed: 1, target: { side: 'self', zone: 'monster', faceUp: true, tribes: ['xung_kich', 'nghia_quan', 'danh_tuong', 've_binh', 'ky_si', 'cam_quan'], count: 1 }, do: [{ op: 'equip', atk: 800 }] },
+      { on: 'continuous', do: [{ op: 'modifyStat', scope: 'allElementMonsters', element: 'thuy', atk: -500 }] }
+    ]
   }
 ]);

@@ -6,6 +6,8 @@ import { TAG_SEAT_LABELS, partnerOf, teamOf, teamSeats } from '../engine/tag_sta
 import { attachCardArt, createCardBackSvg, escapeHtml, getCardFrameClass, renderCardDetail, renderMiniCardHtml, renderPhysicalPile } from './cardview.js';
 import { renderRightUtilityRail, renderVerticalPhaseLadder, updateClockDisplay } from './board_hud.js';
 import { buildCardMenuActions } from './card_menu.js';
+import { animateArenaResize, captureArenaRects, renderTagCenterPopup } from './duel_ux.js';
+import { renderTagSurrenderDock } from './tag_surrender_ui.js';
 import { buildTagPromptDock, isTagViewerInControl, renderSeatHudCard, renderTagSlotHtml, renderTagWatchDock } from './tag_slots.js';
 
 export function collectTagUiRefs(container, viewerSeat = 0) {
@@ -54,6 +56,7 @@ export function syncTagSpeedUi(container, { chainOn = true, unreadChat = 0, chat
   if (!container) return;
   renderRightUtilityRail(collectTagUiRefs(container), { chainOn, unreadChat, chatOpen, logOpen: false, animSpeed, animBusy });
   container.classList.toggle('arena-locked', Boolean(animBusy));
+  container.querySelector('#tag-prompt-overlay')?.classList.toggle('is-waiting-anim', Boolean(animBusy));
 }
 
 export function syncTagClockUi(container, clock, activeActor, running = true) {
@@ -66,6 +69,7 @@ export function renderTagDuelScreen(container, {
   liveActionText = '', handSwitched = false
 }, handlers) {
   if (!container || !viewState) return;
+  const prevRects = captureArenaRects(container);
   const prevScroll = handSwitched ? 0 : (container.querySelector('#tag-self-hand')?.scrollLeft || 0);
   const myT = teamOf(viewerSeat), oppT = 1 - myT, mateSeat = partnerOf(viewerSeat);
   const myBoard = viewState.teams[myT], oppBoard = viewState.teams[oppT];
@@ -82,8 +86,8 @@ export function renderTagDuelScreen(container, {
   container.dataset.allyPileSeat = String(allyPileSeat);
   container.dataset.oppPileSeat = String(oppPileSeat);
 
-  const targetUids = new Set(myControl ? legalActions.filter((a) => a.type === 'SELECT_TARGET').map((a) => a.targetUid) : []);
-  const tributeUids = new Set(myControl ? [...legalActions.filter((a) => a.type === 'SELECT_TRIBUTE').map((a) => a.targetUid), ...(viewState.pending?.type === 'SELECT_TRIBUTE' ? (viewState.pending.selectedUids || []) : [])] : []);
+  const targetUids = new Set(myControl ? legalActions.filter((a) => a.type === 'SELECT_TARGET' || a.type === 'SELECT_COST_FIELD_GRAVE').map((a) => a.targetUid) : []);
+  const tributeUids = new Set(myControl ? [...legalActions.filter((a) => a.type === 'SELECT_TRIBUTE' || a.type === 'SELECT_COST_TRIBUTE' || a.type === 'SELECT_OPP_TRIBUTE').map((a) => a.targetUid), ...(viewState.pending?.selectedUids || [])] : []);
   const attackTargetUids = new Set(myControl && selectedAttackerUid ? legalActions.filter((a) => a.type === 'DECLARE_ATTACK' && a.attackerUid === selectedAttackerUid && a.targetUid).map((a) => a.targetUid) : []);
   const chainLinkMap = new Map((viewState.chain || []).map((l) => [l.cardUid, l.linkNumber]));
   const slotCtx = { selectedCardUid, selectedAttackerUid: myControl ? selectedAttackerUid : null, targetUids, tributeUids, attackTargetUids, chainLinkMap };
@@ -125,6 +129,7 @@ export function renderTagDuelScreen(container, {
 
   const divLabel = `${getPhaseLabel(viewState.phase)} · ${TAG_SEAT_LABELS[viewState.active]}${viewState.turn <= 3 ? ` · ${tr('Khóa BP L1–3', 'No BP T1–3')}` : ''}`;
   const thinkHtml = !myControl && viewState.winner === null ? `<span class="divider-thinking">${escapeHtml(liveActionText || tr(`Đang lượt ${TAG_SEAT_LABELS[watchSeat]}...`, `${TAG_SEAT_LABELS[watchSeat]}'s turn...`))}</span>` : '';
+  const [roomCodePart, roomSeatPart] = String(roomTag || '').split('·');
   container.classList.toggle('arena-locked', Boolean(animBusy));
 
   container.innerHTML = `
@@ -197,7 +202,10 @@ export function renderTagDuelScreen(container, {
                   <button type="button" class="rail-pill-btn" id="tag-btn-speed" data-tag-nav="speed">×1</button>
                   <button type="button" class="rail-pill-btn skip-btn hidden" id="tag-btn-skip" data-tag-nav="skip">${tr('Bỏ qua', 'Skip')}</button>
                 </div>
-                <span class="rail-match-tag">${escapeHtml(roomTag)}</span>
+                <div class="rail-match-tag tag-room-chip" title="${escapeHtml(roomTag)}">
+                  <span class="tag-room-code-txt">${escapeHtml(roomCodePart || roomTag)}</span>
+                  ${roomSeatPart ? `<span class="tag-room-seat-pill">${escapeHtml(roomSeatPart)}</span>` : ''}
+                </div>
               </div>
             </div>
           </div>
@@ -205,6 +213,8 @@ export function renderTagDuelScreen(container, {
         </aside>
       </main>
     </div>
+    <section id="tag-prompt-overlay" class="prompt-panel hidden" aria-live="polite"></section>
+    <section id="tag-surrender-dock" class="tag-surrender-dock hidden" aria-live="assertive"></section>
     <div id="tag-phase-overlay" class="ribbon-screen-overlay hidden" aria-hidden="true"></div>
     <div id="tag-result-overlay" class="ribbon-screen-overlay hidden" aria-hidden="true"></div>`;
 
@@ -224,6 +234,13 @@ export function renderTagDuelScreen(container, {
   renderCardDetail(container.querySelector('#tag-card-detail'), selectedHidden ? null : getCardDef(selectedCardId), {
     emptyText: selectedHidden ? tr('Lá bài đang úp của đối thủ — không thể xem chi tiết.', 'Opponent face-down card — details hidden.') : undefined
   });
+  renderTagCenterPopup(container.querySelector('#tag-prompt-overlay'), viewState, myControl ? legalActions : [], viewerSeat, {
+    onAction: handlers.onAction,
+    onSelectCard: (uid) => handlers.onHoverCard?.(uid),
+    onInspectDef: (def) => renderCardDetail(container.querySelector('#tag-card-detail'), def, {})
+  }, { animBusy });
+  renderTagSurrenderDock(container.querySelector('#tag-surrender-dock'), viewState, viewerSeat, handlers.onAction);
+  animateArenaResize(container, prevRects, { durationMs: 780, speed: animSpeed, handSwitched });
 
   container._tagRenderedActs = promptBuilt.actions;
   const handEl = container.querySelector('#tag-self-hand');

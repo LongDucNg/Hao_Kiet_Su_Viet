@@ -148,11 +148,11 @@ export function registerStageBAiTests(test, assert) {
     assert.equal(seqAct?.type, 'ACTIVATE_EFFECT', 'Challenge phải kích hoạt Chiêu Hiền Đãi Sĩ trước khi Triệu hồi Thường');
     assert.equal(seqAct.cardUid, drawSpell.uid);
 
-    // 3C: Nối chuỗi Kế Nghi Binh né Lôi Đình Đột Kích nhắm vào Boss của mình
+    // 3C: Nối chuỗi Kế Nghi Binh né Lôi Đình Đột Kích nhắm vào quái 1800 ATK (≤ 1900) của mình
     const sDodge = makeBaseState(3, 0, 'M1');
     const spell = putHand(sDodge, 0, 'loi_dinh_dot_kich');
     putHand(sDodge, 0, 'rong_con'); // Lá bỏ trả chi phí Lôi Đình Đột Kích
-    const myBoss = putMon(sDodge, 1, 0, 'le_loi', { faceUp: true, position: 'ATK' }); // 2300 ATK <= 2500
+    const myBoss = putMon(sDodge, 1, 0, 'nghia_quan_lam_son', { faceUp: true, position: 'ATK' }); // 1800 ATK <= 1900
     const book = putST(sDodge, 1, 0, 'ke_nghi_binh', { faceUp: false, setTurn: 1 });
     let stD = dispatch(sDodge, getLegalActions(sDodge, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === spell.uid)).nextState;
     while (stD.pending && stD.pending.player === 0) {

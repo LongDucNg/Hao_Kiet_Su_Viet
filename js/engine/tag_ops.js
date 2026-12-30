@@ -9,8 +9,9 @@ import {
 } from './tag_state.js';
 import { isTagProtectedFromDestruction } from './tag_hooks.js';
 import { applyTagDamage, drawTagCard, getTagEffectiveStats, getTagFusionCandidates, specialSummonTagCard } from './tag_effects.js';
-import { startTagRitualPending } from './tag_special.js';
+import { startTagMiracleFusionPending, startTagRitualPending } from './tag_special.js';
 import { executeTagExtendedOp } from './tag_ops_ext.js';
+import { isCardImmuneToSource } from './card_mechanics.js';
 
 function resolveTagStatTargets(state, link, op, myT, oppT, targetUid) {
   const myB = state.teams[myT], oppB = state.teams[oppT];
@@ -83,8 +84,9 @@ export function executeTagEffectOp(state, link, op, events) {
         if (spec?.faceUp && !loc.card.faceUp) return;
         if (spec?.faceDown && loc.card.faceUp) return;
         if (spec?.position && loc.zone === 'monsters' && loc.card.position !== spec.position) return;
+        if (spec?.origAtkLessThanSourceAtk && loc.zone === 'monsters') { const sc = findTagFieldCard(state, link.cardUid)?.card; if (!sc || (getCardDef(loc.card.id)?.atk ?? Infinity) >= getTagEffectiveStats(state, sc).atk) return; }
         const tDef = getCardDef(loc.card.id);
-        if (loc.zone === 'monsters' && loc.card.faceUp && tDef?.divine && (srcDef?.kind === 'spell' || srcDef?.kind === 'trap')) return;
+        if (loc.zone === 'monsters' && isCardImmuneToSource(loc.card, tDef, srcDef)) return;
         if (loc.zone === 'monsters' && loc.teamIndex !== myT && tDef?.immuneToOppEffectDestroy) return;
         if (loc.zone !== 'monsters' && isTagProtectedFromDestruction(state, loc.teamIndex, loc.card, loc.zone)) return;
         if (loc.zone === 'monsters') {
@@ -100,6 +102,7 @@ export function executeTagEffectOp(state, link, op, events) {
       const srcDef = getCardDef(link.cardId);
       const spec = link.effectIndex >= 0 ? normalizeEffect((srcDef?.effects || [])[link.effectIndex], srcDef)?.targets?.[0] : null;
       if (loc && ((spec?.faceUp && !loc.card.faceUp) || (spec?.faceDown && loc.card.faceUp))) return;
+      if (loc?.zone === 'monsters' && isCardImmuneToSource(loc.card, getCardDef(loc.card.id), srcDef)) return;
       const prevPos = loc?.card?.position || 'ATK', prevCtrl = loc?.card?.controller ?? loc?.card?.owner;
       if (banishTagCard(state, targetUid, events, 'EFFECT') && op.untilEndPhase && loc?.zone === 'monsters') {
         (state.tempBanished ||= []).push({ uid: targetUid, owner: loc.card.owner, controller: prevCtrl, position: prevPos });
@@ -107,10 +110,11 @@ export function executeTagEffectOp(state, link, op, events) {
       return;
     }
     case 'modifyStat': {
-      const srcKind = getCardDef(link.cardId)?.kind || null;
-      const mod = { atk: op.atk || 0, def: op.def || 0, duration: op.duration || 'endOfTurn', sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind };
+      const srcDef = getCardDef(link.cardId), srcKind = srcDef?.kind || null;
+      const mod = { atk: op.atk || 0, def: op.def || 0, duration: op.duration || 'endOfTurn', ...(op.duration === 'untilOppTurnEnd' ? { expiresOnEndOfSide: oppT } : {}), sourceUid: link.cardUid, sourceCardId: link.cardId, sourceKind: srcKind };
       const isSpellBuff = srcKind === 'spell' && (mod.atk > 0 || mod.def > 0);
       for (const m of resolveTagStatTargets(state, link, op, myT, oppT, targetUid)) {
+        if (isCardImmuneToSource(m, getCardDef(m.id), srcDef)) continue;
         if (isSpellBuff && m.modifiers.some((x) => x.sourceKind === 'spell' && x.sourceCardId === link.cardId && ((x.atk || 0) > 0 || (x.def || 0) > 0))) continue;
         m.modifiers.push({ ...mod });
         events.push({ type: 'STAT_MODIFIED', player: act, cardUid: m.uid, cardId: m.id, atk: mod.atk, def: mod.def });
@@ -135,18 +139,22 @@ export function executeTagEffectOp(state, link, op, events) {
         if (cands.length > 0) { state.pending = { type: 'SELECT_FUSION_MONSTER', player: act, candidates: cands }; events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); }
         return;
       }
-      if (op.mode === 'ritual') { startTagRitualPending(state, act, op.monsterId, events); return; }
+      if (op.mode === 'miracleFusion') { startTagMiracleFusionPending(state, act, op.archetype, events); return; }
+      if (op.mode === 'ritual') { startTagRitualPending(state, act, op.monsterIds || op.monsterId, events); return; }
       if (op.from === 'grave' && targetUid) {
         let found = null;
         for (let s = 0; s < 4 && !found; s++) { const i = state.players[s].grave.findIndex((c) => c.uid === targetUid); if (i !== -1) found = { owner: s, idx: i, card: state.players[s].grave[i] }; }
         if (!found || !state.teams[myT].monsters.some((m) => m === null) || !isMonsterRevivable(found.card, getCardDef(found.card.id))) return;
         if (Array.isArray(op.choosePositions) && op.choosePositions.length > 1) {
-          state.pending = { type: 'SELECT_POSITION', player: act, mode: 'revive', cardUid: found.card.uid, cardId: found.card.id, choices: op.choosePositions.slice() };
+          state.pending = { type: 'SELECT_POSITION', player: act, mode: 'revive', cardUid: found.card.uid, cardId: found.card.id, choices: op.choosePositions.slice(), cannotAttackForever: Boolean(op.cannotAttackForever) };
           events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return;
         }
         const [card] = state.players[found.owner].grave.splice(found.idx, 1);
-        if (specialSummonTagCard(state, act, card, 'grave', op.position || 'ATK', events)) state.pendingSpecialSummon = { player: act, cardUid: card.uid, cardId: card.id, method: 'SPECIAL' };
-        else state.players[found.owner].grave.splice(found.idx, 0, card);
+        card.usedAsFusionMaterial = false;
+        if (specialSummonTagCard(state, act, card, 'grave', op.position || 'ATK', events)) {
+          if (op.cannotAttackForever) card.cannotAttackForever = true;
+          state.pendingSpecialSummon = { player: act, cardUid: card.uid, cardId: card.id, method: 'SPECIAL' };
+        } else state.players[found.owner].grave.splice(found.idx, 0, card);
       } else if (op.from === 'hand') {
         const matches = state.players[act].hand.filter((c) => matchesNormalizedFilter(getCardDef(c.id), op.filter));
         if (state.teams[myT].monsters.some((m) => m === null) && matches.length > 0) {

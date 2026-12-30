@@ -28,7 +28,7 @@
 .rail-anim-controls { display: flex; flex-direction: column; gap: 0.3rem; align-items: center; width: 100%; }
 .rail-pill-btn {
   appearance: none; cursor: pointer; width: 100%; min-width: 48px; padding: 0.24rem 0.32rem;
-  border-radius: 6px; font-family: var(--font-sans); font-size: 0.68rem; font-weight: 900;
+  border-radius: 6px; font-family: var(--font-sans); font-size: 0.68rem; font-weight: 900; white-space: nowrap;
   color: #fae29f; background: rgba(34, 10, 12, 0.92); border: 1px solid rgba(207, 161, 68, 0.72);
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
@@ -241,14 +241,14 @@
 
 /* 8. Hiệu ứng Chuyển Bộ Bài / Tay Bài giữa các kỳ thủ trong 2vs2 (chậm rãi, mượt, không giật đột ngột) */
 @keyframes deckSwitchSlide {
-  0% { opacity: 0; transform: translate3d(-50%, 24px, 0) scale(0.9); }
-  18%, 76% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(-50%, -18px, 0) scale(0.94); }
+  0% { opacity: 0; transform: translate3d(-50%, 24px, 0) scale(0.92); }
+  20%, 78% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -18px, 0) scale(0.95); }
 }
 @keyframes deckFanShuffleA { 0%, 100% { transform: translate3d(0, 0, 0) rotate(-14deg); } 50% { transform: translate3d(-8px, -4px, 0) rotate(-24deg); } }
 @keyframes deckFanShuffleC { 0%, 100% { transform: translate3d(0, 0, 0) rotate(14deg); } 50% { transform: translate3d(8px, -4px, 0) rotate(24deg); } }
 @keyframes handSwitchReveal {
-  0% { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.97); }
+  0% { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.982); }
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 .cinema-deck-switch {
@@ -256,7 +256,7 @@
   display: inline-flex; align-items: center; gap: 0.65rem; padding: 0.44rem 1.05rem; border-radius: 999px;
   background: linear-gradient(90deg, rgba(16, 48, 92, 0.94), rgba(24, 72, 134, 0.96), rgba(16, 48, 92, 0.94));
   border: 1.5px solid #88d0ff; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
-  will-change: transform, opacity; animation: deckSwitchSlide var(--swd-dur, 740ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity; animation: deckSwitchSlide var(--swd-dur, 1020ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .cinema-deck-switch.is-opp {
   background: linear-gradient(90deg, rgba(102, 14, 18, 0.94), rgba(154, 24, 24, 0.96), rgba(102, 14, 18, 0.94));
@@ -267,11 +267,11 @@
   position: absolute; left: 9px; top: 3px; width: 14px; height: 20px; border-radius: 2px;
   background: linear-gradient(155deg, #6e1612, #2b0608); border: 1px solid #f5d887;
 }
-.dsw-c.a { animation: deckFanShuffleA 0.72s ease-in-out; }
-.dsw-c.c { animation: deckFanShuffleC 0.72s ease-in-out; }
+.dsw-c.a { animation: deckFanShuffleA 0.96s ease-in-out; }
+.dsw-c.c { animation: deckFanShuffleC 0.96s ease-in-out; }
 .deck-sw-label { font-family: var(--font-serif); font-size: 0.84rem; font-weight: 800; color: #fff6dc; white-space: nowrap; }
-.tag-hand-switch-in { will-change: transform, opacity; animation: handSwitchReveal 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.anim-deck-switch { will-change: transform; animation: phasePulse 0.68s ease-out; }
+.tag-hand-switch-in { will-change: transform, opacity; animation: handSwitchReveal 0.78s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-deck-switch { will-change: transform; animation: phasePulse 0.92s ease-out; }
 
 /* Bảng soi bài bật lên trên điện thoại dọc (1vs1 & 2vs2) */
 .mobile-inspect-sheet { position: fixed; inset: 0; z-index: 64; display: grid; place-items: center; padding: 1rem; background: rgba(10, 2, 4, 0.74); }

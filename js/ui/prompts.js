@@ -5,6 +5,7 @@ import { tr, getCardDisplay, getCardTypeLabelL, getPhaseLabel, getReasonLabel } 
 import { attachCardArt, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
 import { BATTLE_STEP_LABELS, PHASE_LABELS, REASON_LABELS, playerName, renderLog, safeCardName } from './log.js';
 import { renderChainEffectPopup, renderChainStatusStrip, renderTriggerEffectPopup } from './effect_popup.js';
+import { dedupeByCardId } from './duel_ux.js';
 import { collectGraveTargetGroups, renderGraveTargetPicker } from './grave_picker.js';
 
 export { BATTLE_STEP_LABELS, PHASE_LABELS, REASON_LABELS, playerName, renderLog };
@@ -55,6 +56,7 @@ function bannerTextForPending(p) {
     SELECT_TRIBUTE: tr(`Chọn quái trên sân để hiến tế (${chosen}/${p.required || 1}) hoặc bấm Hủy lựa chọn.`, `Select Tribute monster(s) (${chosen}/${p.required || 1}) or Cancel Selection.`),
     SELECT_OPP_TRIBUTE: tr(`Chọn quái ĐỐI THỦ để hiến tế (${chosen}/${p.required || 2}) hoặc bấm Hủy lựa chọn.`, `Select OPPONENT monster(s) to Tribute (${chosen}/${p.required || 2}) or Cancel.`),
     SELECT_COST_TRIBUTE: tr(`Chọn quái trên sân để hiến tế trả chi phí (${chosen}/${p.count || 1}).`, `Select monster(s) to Tribute as cost (${chosen}/${p.count || 1}).`),
+    SELECT_COST_FIELD_GRAVE: tr(`Chọn ${p.count || 1} lá bài khác trên sân gửi xuống Mộ trả chi phí.`, `Select ${p.count || 1} other card(s) on field to send to GY as cost.`),
     SELECT_COST_DISCARD: tr(`Bỏ ${p.count || 1} lá trên tay trả chi phí kích hoạt (${chosen}/${p.count || 1}).`, `Discard ${p.count || 1} card(s) from hand for cost (${chosen}/${p.count || 1}).`),
     SELECT_EFFECT_DISCARD: tr(`Chọn ${p.count || 1} lá trên tay để bỏ xuống Mộ do hiệu ứng.`, `Select ${p.count || 1} card(s) to discard by effect.`),
     SELECT_TARGET: tr(`Chọn mục tiêu hợp lệ (${chosen}/${p.count || 1}) trên sân đấu.`, `Select valid target(s) (${chosen}/${p.count || 1}) on the field.`),
@@ -62,6 +64,8 @@ function bannerTextForPending(p) {
     SELECT_POSITION: tr('Chọn thế chiến đấu cho lá bài.', 'Choose the battle position for the card.'),
     ORDER_TOP_DECK: tr('Phượng Tả: xem và xếp lại thứ tự 2 lá trên cùng Bộ bài của bạn.', 'Phoenix Left: reorder the top 2 cards of your Deck.'),
     ROLL_DICE: tr('Tung xúc xắc 6 mặt để giải quyết hiệu ứng!', 'Roll the 6-sided die to resolve the effect!'),
+    CHOOSE_COIN: tr('Chọn Sấp hoặc Ngửa để tung đồng xu!', 'Call Heads or Tails to flip the coin!'),
+    SELECT_RITUAL_MONSTER: tr('Chọn quái Nghi lễ trên tay muốn Triệu hồi.', 'Choose a Ritual Monster in hand to Ritual Summon.'),
     BATTLE_REPLAY: tr('Đánh lại (Battle Replay): chọn mục tiêu mới trên sân địch, Đánh trực tiếp hoặc Hủy đòn đánh.', 'Battle Replay: select a new target, Direct Attack, or Cancel Attack.')
   };
   return map[p.type] || '';
@@ -144,8 +148,9 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
   const showReplay = p?.type === 'BATTLE_REPLAY' && !p.waiting;
   const showFusionMon = p?.type === 'SELECT_FUSION_MONSTER' && !p.waiting;
   const showFusionMat = p?.type === 'SELECT_FUSION_MATERIAL' && !p.waiting;
+  const showRitualMon = p?.type === 'SELECT_RITUAL_MONSTER' && !p.waiting;
   const showRitualTrib = p?.type === 'SELECT_RITUAL_TRIBUTE' && !p.waiting;
-  const hasCenterModal = showChainAsk || showTrigger || showSearch || showPosSelect || showOrderTop || showFusionMon || showFusionMat || showRitualTrib || hasGraveTargets;
+  const hasCenterModal = showChainAsk || showTrigger || showSearch || showPosSelect || showOrderTop || showFusionMon || showFusionMat || showRitualMon || showRitualTrib || hasGraveTargets;
   const hasStrip = !hasCenterModal && (showHandSummon || showReplay || links.length > 0);
 
   if (!hasCenterModal && !hasStrip) {
@@ -196,9 +201,11 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
   if (showSearch) {
     addTitle(host, tr('Tìm bài trong Bộ bài — chọn lá bài cần lấy', 'Search Deck — choose a card'));
     const grid = document.createElement('div'); grid.className = 'picker-grid';
-    for (const act of legalActions.filter((a) => a.type === 'SELECT_SEARCH')) {
-      const cid = handlers.searchCardMap?.get(act.cardUid); if (!firstDef) firstDef = getCardDef(cid);
-      grid.appendChild(renderPickerItem(cid, tr('Lấy lên tay', 'Add to Hand'), 'btn btn-gold prompt-btn-sm', act.cardUid, handlers.onSelectCard, () => handlers.onAction(act), '', updatePreview));
+    const searchActs = legalActions.filter((a) => a.type === 'SELECT_SEARCH');
+    for (const { item: act, id: cid, count } of dedupeByCardId(searchActs, (a) => handlers.searchCardMap?.get(a.cardUid) || p?.candidates?.find((c) => c.uid === a.cardUid)?.id || a.cardUid)) {
+      const tag = count > 1 ? `×${count}` : '';
+      if (!firstDef) { firstDef = getCardDef(cid); firstTag = tag; }
+      grid.appendChild(renderPickerItem(cid, tr('Lấy lên tay', 'Add to Hand'), 'btn btn-gold prompt-btn-sm', act.cardUid, handlers.onSelectCard, () => handlers.onAction(act), tag, updatePreview));
     }
     host.appendChild(grid);
   }
@@ -262,9 +269,10 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
     }
     host.appendChild(grid);
   };
-  const zoneTag = (z) => (z === 'hand' ? tr('Trên tay', 'Hand') : tr('Trên sân', 'Field'));
+  const zoneTag = (z) => (z === 'hand' ? tr('Trên tay', 'Hand') : z === 'grave' ? tr('Trong Mộ', 'GY') : tr('Trên sân', 'Field'));
   if (showFusionMon) renderCandPicker(tr('Chọn quái Dung hợp từ Bộ bài Phụ', 'Choose Fusion Monster from Extra Deck'), p.candidates, 'SELECT_FUSION_MONSTER', 'fusionUid', tr('Triệu hồi Dung hợp', 'Fusion Summon'));
   if (showFusionMat) renderCandPicker(tr(`Chọn nguyên liệu Dung hợp: ${safeCardName(p.fusionId)}`, `Select Fusion Material: ${safeCardName(p.fusionId)}`), p.candidates, 'SELECT_FUSION_MATERIAL', 'materialUid', tr('Chọn nguyên liệu', 'Select Material'), (c) => zoneTag(c.zone));
+  if (showRitualMon) renderCandPicker(tr('Chọn quái Nghi lễ trên tay để Triệu hồi', 'Choose a Ritual Monster in Hand'), p.candidates, 'SELECT_RITUAL_MONSTER', 'monsterUid', tr('Chọn Nghi lễ', 'Select Ritual'), (c) => `${tr('Cấp', 'Lv')} ${getCardDef(c.id)?.level || 0}`);
   if (showRitualTrib) renderCandPicker(tr(`Hiến tế Nghi lễ cho ${safeCardName(p.monsterId)} (${p.currentLevel || 0}/${p.requiredLevel || 0})`, `Ritual Tribute for ${safeCardName(p.monsterId)} (${p.currentLevel || 0}/${p.requiredLevel || 0})`), p.candidates, 'SELECT_RITUAL_TRIBUTE', 'tributeUid', tr('Hiến tế', 'Tribute'), (c) => `${tr('Cấp', 'Lv')} ${c.level || 0} · ${zoneTag(c.zone)}`);
   if (preview) { host.appendChild(preview.el); if (firstDef) preview.update(firstDef, firstTag); }
 }

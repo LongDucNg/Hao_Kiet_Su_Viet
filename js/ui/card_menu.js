@@ -2,6 +2,7 @@
 
 import { getCardDef } from '../data/cards.js';
 import { getRequiredTributes } from '../engine/summon.js';
+import { getRequiredTributesForState } from '../engine/card_mechanics.js';
 import { getDisabledCardMenuItems } from '../engine/effect_inspect.js';
 import { getCardDisplay, getCardName, getCardTypeLabelL, tr } from '../i18n.js';
 
@@ -18,11 +19,11 @@ export function buildCardMenuActions(cardUid, legalActions, ctx = {}) {
   for (const act of legalActions) {
     if (act.type === 'NORMAL_SUMMON' && act.cardUid === cardUid) {
       const def = getCardDef(ctx.cardId);
-      const req = def?.kind === 'monster' ? getRequiredTributes(def) : 0;
+      const req = def?.kind === 'monster' ? (ctx.state ? getRequiredTributesForState(ctx.state, ctx.player, def) : getRequiredTributes(def)) : 0;
       add('SUMMON', req > 0 ? tr(`Triệu hồi (Hiến ${req})`, `Tribute Summon (${req})`) : tr('Triệu hồi', 'Summon'), 'btn btn-gold', act);
     } else if (act.type === 'NORMAL_SET' && act.cardUid === cardUid) {
       const def = getCardDef(ctx.cardId);
-      const req = def?.kind === 'monster' ? getRequiredTributes(def) : 0;
+      const req = def?.kind === 'monster' ? (ctx.state ? getRequiredTributesForState(ctx.state, ctx.player, def) : getRequiredTributes(def)) : 0;
       add('SET_MON', req > 0 ? tr(`Úp thủ (Hiến ${req})`, `Tribute Set (${req})`) : tr('Úp thủ', 'Set DEF'), 'btn btn-bronze', act);
     } else if (act.type === 'SET_SPELL_TRAP' && act.cardUid === cardUid) {
       add('SET_ST', tr('Úp Phép/Bẫy', 'Set Spell/Trap'), 'btn btn-bronze', act);
@@ -38,6 +39,8 @@ export function buildCardMenuActions(cardUid, legalActions, ctx = {}) {
       add('SP_HAND', tr('Triệu hồi Đặc biệt', 'Special Summon'), 'btn btn-gold', act);
     } else if ((act.type === 'SELECT_TRIBUTE' || act.type === 'SELECT_COST_TRIBUTE' || act.type === 'SELECT_OPP_TRIBUTE') && act.targetUid === cardUid) {
       add('TRIB', tr('Chọn hiến tế', 'Tribute'), 'btn btn-vermilion', act);
+    } else if (act.type === 'SELECT_COST_FIELD_GRAVE' && act.targetUid === cardUid) {
+      add('COST_GY', tr('Gửi xuống Mộ', 'Send to GY'), 'btn btn-vermilion', act);
     } else if (act.type === 'SELECT_TARGET' && act.targetUid === cardUid) {
       add('TGT', tr('Chọn mục tiêu', 'Select Target'), 'btn btn-vermilion', act);
     } else if (act.type === 'SELECT_HAND_SUMMON' && act.cardUid === cardUid) {
@@ -74,7 +77,7 @@ export function buildCardMenuActions(cardUid, legalActions, ctx = {}) {
     for (const dis of getDisabledCardMenuItems(ctx.state, ctx.player, cardUid, legalActions)) {
       if (seen.has(dis.key)) continue;
       seen.add(dis.key);
-      items.push({ label: dis.label, cls: 'btn btn-bronze is-disabled', action: null, disabled: true, reason: dis.reason });
+      items.push({ label: dis.label, cls: 'btn btn-bronze is-disabled', action: null, disabled: true, reason: dis.reason, duplicateEquip: dis.duplicateEquip || null });
     }
   }
 
@@ -125,7 +128,17 @@ export function openCardActionMenu(popoverEl, anchorEl, cardDef, items, handlers
       btn.type = 'button';
       btn.className = `${item.cls} card-menu-btn`;
       if (item.disabled) {
-        btn.disabled = true;
+        if (item.duplicateEquip && handlers.onDuplicateEquip) {
+          btn.classList.add('is-clickable-info');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeCardActionMenu(popoverEl);
+            handlers.onDuplicateEquip(item.duplicateEquip);
+          });
+        } else {
+          btn.disabled = true;
+        }
         btn.title = item.reason || '';
         const lbl = document.createElement('span'); lbl.className = 'card-menu-btn-label'; lbl.textContent = item.label;
         const rsn = document.createElement('span'); rsn.className = 'card-menu-reason'; rsn.textContent = item.reason || '';

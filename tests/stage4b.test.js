@@ -108,14 +108,17 @@ export function registerStage4ExtraTests(test, assert) {
     assert.ok(res.events.some((e) => e.type === 'CARD_SENT_TO_GRAVE' && e.reason === 'FUSION_MATERIAL'), 'Nguyên liệu Dung hợp phát CARD_SENT_TO_GRAVE thay vì MONSTER_DESTROYED');
   });
 
-  test('Thánh Gióng bắt buộc đủ cả 2 mục tiêu & gộp pendingSpecialSummon + pendingDestroyedCards trong cùng chuỗi', () => {
-    // 1. Thánh Gióng lên sân khi địch CHỈ có Phép Môi Trường (thiếu quái) -> KHÔNG kích hoạt vì targets bắt buộc đủ điều kiện
+  test('Thánh Gióng phá mục tiêu đang có (1 hoặc cả 2) & gộp pendingSpecialSummon + pendingDestroyedCards trong cùng chuỗi', () => {
+    // 1. Thánh Gióng lên sân khi địch CHỈ có Phép Môi Trường (không có quái) -> vẫn kích hoạt và phá Phép Môi Trường!
     const s1 = makeDuel(['thanh_giong_hien_linh', 'thanh_giong', 'tran_hung_dao'], ['rung_lam_son']);
     const st1 = cloneState(s1);
     st1.players[1].field = { ...createCardInstance('rung_lam_son', 1, 'opp_f'), faceUp: true };
     let cur1 = applyAction(st1, getLegalActions(st1, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === st1.players[0].hand[0].uid)).state;
     cur1 = applyAction(cur1, { type: 'SELECT_RITUAL_TRIBUTE', player: 0, tributeUid: st1.players[0].hand[2].uid }).state;
-    assert.equal(cur1.pending, null, 'Thiếu 1 trong 2 mục tiêu bắt buộc -> Thánh Gióng không mở trigger');
+    assert.equal(cur1.pending?.type, 'CONFIRM_TRIGGER', 'Chỉ có Phép Môi Trường địch -> Thánh Gióng vẫn kích hoạt phá Phép đó');
+    cur1 = applyAction(cur1, { type: 'ACCEPT_TRIGGER', player: 0 }).state;
+    cur1 = applyAction(cur1, { type: 'SELECT_TARGET', player: 0, targetUid: 'opp_f' }).state;
+    assert.equal(cur1.players[1].field, null, 'Thánh Gióng phá Phép Môi Trường khi địch không có quái');
 
     // Khi địch có đủ cả 1 quái và 1 Phép Môi Trường -> phá đồng thời cả 2
     st1.players[1].monsters[0] = { ...createCardInstance('cung_thu_co_loa', 1, 'opp_m'), faceUp: true, position: 'ATK' };
@@ -127,17 +130,17 @@ export function registerStage4ExtraTests(test, assert) {
     assert.equal(cur1b.players[1].monsters[0], null);
     assert.equal(cur1b.players[1].field, null);
 
-    // 2. CL1 Lôi Đình Đột Kích phá Trần Bình Trọng + CL2 Hồn Thiêng Sông Núi hồi sinh quái -> không nuốt mất trigger destroyed của Trần Bình Trọng!
-    const base = makeDuel(['loi_dinh_dot_kich', 'ky_binh_dai_viet'], ['ky_binh_dai_viet']);
+    // 2. CL1 Ngàn Mũi Phi Đao phá Trần Bình Trọng + CL2 Hồn Thiêng Sông Núi hồi sinh quái -> không nuốt mất trigger destroyed của Trần Bình Trọng!
+    const base = makeDuel(['ngan_mui_phi_dao', 'ky_binh_dai_viet'], ['ky_binh_dai_viet']);
     const st2 = cloneState(base);
     st2.turn = 3;
+    st2.players[0].monsters[0] = { ...createCardInstance('phap_su_nguyen_minh_khong', 0, 'ps_c'), faceUp: true, position: 'ATK', summonTurn: 1 };
     st2.players[1].monsters[0] = { ...createCardInstance('tran_binh_trong', 1, 'tbt_c'), faceUp: true, position: 'ATK', summonTurn: 1 };
     st2.players[1].spells[0] = { ...createCardInstance('hon_thieng_song_nui', 1, 'htsn'), faceUp: false, setTurn: 2 };
     st2.players[1].grave.push(createCardInstance('cung_thu_co_loa', 1, 'rev_m'));
     const p1HandBefore = st2.players[1].hand.length;
 
     let cur2 = applyAction(st2, getLegalActions(st2, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === st2.players[0].hand[0].uid)).state;
-    cur2 = applyAction(cur2, getLegalActions(cur2, 0).find((a) => a.type === 'SELECT_COST_DISCARD')).state;
     cur2 = applyAction(cur2, { type: 'SELECT_TARGET', player: 0, targetUid: 'tbt_c' }).state;
     const actHtsn = getLegalActions(cur2, 1).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === 'htsn');
     cur2 = applyAction(cur2, actHtsn).state;

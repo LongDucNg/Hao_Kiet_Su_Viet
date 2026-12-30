@@ -13,8 +13,12 @@ export const TAY_SON_CARDS = Object.freeze([
     element: 'hoa', tribe: ['vuong_trieu'], archetype: 'tay_son',
     level: 8, atk: 3000, def: 2400, piercing: true, oncePerTurn: true,
     art: 'assets/cards/hoang_de_quang_trung_ngoc_hoi.jpg',
-    text: 'Có Xuyên phá. Uy thế đại phá đồn Ngọc Hồi, xuyên thủng mọi chiến lũy phòng ngự.',
-    effects: []
+    text: 'Có Xuyên phá. Mỗi lượt 1 lần khi được triệu hồi ngửa: chọn phá 1 quái địch ở thế Thủ.',
+    effects: [
+      { on: 'normalSummon', optGroup: 'onSummon', speed: 1, oncePerTurn: true, target: { side: 'opp', zone: 'monster', position: 'DEF', count: 1 }, do: [{ op: 'destroy' }] },
+      { on: 'specialSummon', optGroup: 'onSummon', speed: 1, oncePerTurn: true, target: { side: 'opp', zone: 'monster', position: 'DEF', count: 1 }, do: [{ op: 'destroy' }] },
+      { on: 'flip', optGroup: 'onSummon', speed: 1, oncePerTurn: true, condition: { summonedKind: 'flip' }, target: { side: 'opp', zone: 'monster', position: 'DEF', count: 1 }, do: [{ op: 'destroy' }] }
+    ]
   },
   {
     id: 'bui_thi_xuan', name: 'Bùi Thị Xuân', kind: 'monster', sub: ['effect'],
@@ -38,11 +42,11 @@ export const TAY_SON_CARDS = Object.freeze([
     id: 'nguyen_lu_tay_son', name: 'Nguyễn Lữ · Tây Sơn', kind: 'monster', sub: ['effect'],
     element: 'hoa', tribe: ['xung_kich'], archetype: 'tay_son',
     level: 5, atk: 2100, def: 1700, art: 'assets/cards/nguyen_lu_tay_son.jpg',
-    text: 'Mỗi lượt 1 lần khi tuyên bố tấn công quái địch: giảm 200 DEF của quái mục tiêu đến hết lượt.',
+    text: 'Mỗi lượt 1 lần khi tuyên bố tấn công quái địch: giảm 200 ATK và 200 DEF của quái mục tiêu đến hết lượt.',
     effects: [{
       on: 'attackDeclared', speed: 1, oncePerTurn: true, mandatory: true,
       condition: { hasFaceUpBattleTarget: true },
-      do: [{ op: 'modifyStat', scope: 'battleTarget', def: -200, duration: 'endOfTurn' }]
+      do: [{ op: 'modifyStat', scope: 'battleTarget', atk: -200, def: -200, duration: 'endOfTurn' }]
     }]
   },
   {

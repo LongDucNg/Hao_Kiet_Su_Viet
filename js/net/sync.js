@@ -58,13 +58,14 @@ export async function createOnlineHostSession({
   const clearDiceAutoTimer = () => { if (diceAutoTimer !== null) { clearTimeout(diceAutoTimer); diceAutoTimer = null; } };
   const scheduleHostDiceTimeout = () => {
     clearDiceAutoTimer();
-    if (destroyed || !engineState || engineState.winner !== null || engineState.pending?.type !== 'ROLL_DICE') return;
+    const pType = engineState?.pending?.type;
+    if (destroyed || !engineState || engineState.winner !== null || (pType !== 'ROLL_DICE' && pType !== 'CHOOSE_COIN')) return;
     const roller = engineState.pending.player, uidRef = engineState.pending.cardUid;
     diceAutoTimer = setTimeout(() => {
       diceAutoTimer = null;
       actionQueue = actionQueue.then(async () => {
-        if (destroyed || !engineState || engineState.winner !== null || engineState.pending?.type !== 'ROLL_DICE' || engineState.pending.player !== roller || engineState.pending.cardUid !== uidRef) return;
-        const act = { type: 'ROLL_DICE', player: roller };
+        if (destroyed || !engineState || engineState.winner !== null || engineState.pending?.type !== pType || engineState.pending.player !== roller || engineState.pending.cardUid !== uidRef) return;
+        const act = pType === 'CHOOSE_COIN' ? { type: 'FLIP_COIN', player: roller, call: 'HEADS' } : { type: 'ROLL_DICE', player: roller };
         if (!validateAction(engineState, act).valid) return;
         const { nextState, events } = dispatch(engineState, act);
         engineState = nextState; fullEventHistory = fullEventHistory.concat(events).slice(-MAX_RECENT_EVENTS);

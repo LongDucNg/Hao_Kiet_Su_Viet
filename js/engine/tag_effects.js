@@ -6,6 +6,7 @@ import { matchesNormalizedFilter, normalizeCardEffects, normalizeEffect, sumCard
 import { isMonsterRevivable } from './position_pending.js';
 import { eliminateTagPlayer, findTagFieldCard, teamOf, teamSeats } from './tag_state.js';
 import { checkTagCondition, hasTagSameTribePartner, isTagTrapLocked, isTagTribeTargetProtected } from './tag_hooks.js';
+import { effectSummonsMonster, getActiveSoulExchangeMonsters, hasSameEquipAttached, isCardImmuneToSource, isEquipSpellDef, isSummonLockedThisTurn, markMonsterSummonedThisTurn } from './card_mechanics.js';
 
 export function getTagEffectiveStats(state, card) {
   const def = card ? getCardDef(card.id) : null;
@@ -40,6 +41,14 @@ export function getTagEffectiveStats(state, card) {
         let cnt = 0;
         for (const b of state.teams) for (const m of b.monsters) if (m && m.faceUp && m.uid !== card.uid && getCardDef(m.id)?.archetype === op.archetype) cnt += 1;
         atk += cnt * (op.atkPerCard || 0); defense += cnt * (op.defPerCard || 0);
+      } else if (op.op === 'graveArchetypeCountStat' && op.scope === 'self') {
+        const seats = op.side === 'self' ? teamSeats(myT) : op.side === 'opp' ? teamSeats(oppT) : [0, 1, 2, 3];
+        let cnt = 0;
+        for (const s of seats) for (const g of state.players[s]?.grave || []) {
+          const gd = getCardDef(g.id);
+          if (gd?.archetype === op.archetype && (!op.kind || gd.kind === op.kind)) cnt += 1;
+        }
+        atk += cnt * (op.atkPerCard || 0); defense += cnt * (op.defPerCard || 0);
       } else if (op.op === 'fieldAndGraveCountStat' && op.scope === 'self') {
         const teams = op.side === 'self' ? [myT] : op.side === 'opp' ? [oppT] : [0, 1];
         let cnt = 0;
@@ -58,12 +67,13 @@ export function getTagEffectiveStats(state, card) {
     const auras = [...state.teams[t].spells.filter(Boolean), state.teams[t].field].filter((c) => c && c.faceUp);
     for (const ac of auras) {
       const acDef = getCardDef(ac.id);
-      if (!acDef || (trapLocked && acDef.kind === 'trap')) continue;
+      if (!acDef || ((trapLocked || def.trapImmune) && acDef.kind === 'trap')) continue;
+      if (ac.boundTargetUid === card.uid && Number.isFinite(acDef.boundAtkDelta)) atk += acDef.boundAtkDelta;
       const isSpell = acDef.kind === 'spell';
       for (const eff of normalizeCardEffects(acDef)) {
         for (const op of eff.do) {
           if (eff.on === 'continuous' && op.op === 'modifyStat') {
-            const ok = (op.scope === 'allSelfMonsters' && t === myT) || (op.scope === 'allOppMonsters' && t !== myT) || (op.scope === 'archetype' && t === myT && def.archetype === op.archetype);
+            const ok = (op.scope === 'allSelfMonsters' && t === myT) || (op.scope === 'allOppMonsters' && t !== myT) || (op.scope === 'archetype' && t === myT && def.archetype === op.archetype) || (op.scope === 'allElementMonsters' && def.element === op.element);
             if (!ok) continue;
             const isBuff = isSpell && ((op.atk || 0) > 0 || (op.def || 0) > 0);
             if (isBuff) { if (seenSpellBuff.has(ac.id)) continue; seenSpellBuff.add(ac.id); }
@@ -99,11 +109,14 @@ export function getTagValidTargets(state, activator, spec, sourceUid = null, isR
     const pushMon = (m) => {
       if (!m || (spec.excludeSelf && m.uid === sourceUid) || (spec.faceUp && !m.faceUp) || (spec.faceDown && m.faceUp) || (spec.position && m.position !== spec.position)) return;
       const d = getCardDef(m.id);
-      if (m.faceUp && d?.divine && (srcDef?.kind === 'spell' || srcDef?.kind === 'trap')) return;
-      if (isTagTribeTargetProtected(state, m, d)) return;
+      if (isCardImmuneToSource(m, d, srcDef) || isTagTribeTargetProtected(state, m, d)) return;
+      if (isEquipSpellDef(srcDef) && hasSameEquipAttached(state, m, srcDef.id, true)) return;
       if (spec.noDuplicateSpellBuff && srcDef?.kind === 'spell' && m.modifiers.some((x) => x.sourceKind === 'spell' && x.sourceCardId === srcDef.id && ((x.atk || 0) > 0 || (x.def || 0) > 0))) return;
       if (!matchesNormalizedFilter(d, spec)) return;
-      if (Number.isFinite(spec.maxAtk) && getTagEffectiveStats(state, m).atk > spec.maxAtk) return;
+      const effAtk = getTagEffectiveStats(state, m).atk;
+      if (Number.isFinite(spec.maxAtk) && effAtk > spec.maxAtk) return;
+      if (spec.maxAtkOppLp && effAtk > (state.players[m.controller ?? m.owner]?.lp ?? 0)) return;
+      if (spec.origAtkLessThanSourceAtk && (!srcCard || (d?.atk ?? Infinity) >= getTagEffectiveStats(state, srcCard).atk)) return;
       out.push({ uid: m.uid, teamIndex: t, zone: 'monsters' });
     };
     const pushST = (s, zone) => {
@@ -117,6 +130,7 @@ export function getTagValidTargets(state, activator, spec, sourceUid = null, isR
       for (const { card } of getTagTeamGrave(state, t)) {
         const gDef = getCardDef(card.id);
         if (isRevive && !isMonsterRevivable(card, gDef)) continue;
+        if (spec.usedAsFusionMaterial && !card.usedAsFusionMaterial) continue;
         if (matchesNormalizedFilter(gDef, spec)) out.push({ uid: card.uid, teamIndex: t, zone: 'grave' });
       }
     }
@@ -137,12 +151,17 @@ export function canTagPayCost(state, activator, cost, sourceCard) {
   }
   if (cost.tributeSelf && (!sourceCard || !findTagFieldCard(state, sourceCard.uid))) return { ok: false, reason: 'Lá bài không còn trên sân.' };
   if (cost.tributeMonsters) {
-    const elig = state.teams[teamOf(activator)].monsters.filter((m) =>
+    const elig = [...state.teams[teamOf(activator)].monsters, ...getActiveSoulExchangeMonsters(state, activator, true)].filter((m) =>
       m && (!cost.excludeSelf || m.uid !== sourceCard?.uid) && (!Number.isFinite(cost.maxAtk) || (m.faceUp && getTagEffectiveStats(state, m).atk <= cost.maxAtk))
     );
     if (elig.length < cost.tributeMonsters) {
       return { ok: false, reason: Number.isFinite(cost.maxAtk) ? `Cần ${cost.tributeMonsters} quái ngửa ATK ≤ ${cost.maxAtk} để hiến tế.` : `Cần ${cost.tributeMonsters} quái khác trên sân đội để hiến tế.` };
     }
+  }
+  if (cost.sendOtherFieldCardToGrave) {
+    const b = state.teams[teamOf(activator)];
+    const others = [...b.monsters, ...b.spells, b.field].filter((c) => c && c.uid !== sourceCard?.uid);
+    if (others.length < cost.sendOtherFieldCardToGrave) return { ok: false, reason: 'Cần ít nhất 1 lá khác trên sân đội để gửi xuống Mộ.' };
   }
   return { ok: true, reason: null };
 }
@@ -193,12 +212,16 @@ export function inspectTagSetCardUsability(state, activator, card, context = {})
       return { usable: false, reason: 'Phép Thường chỉ dùng trong lượt của bạn.' };
     }
     if (eff.on !== 'activate' && eff.on !== 'chainRespond' && eff.on !== 'oppAttackDeclared' && eff.on !== 'oppDirectAttack' && eff.on !== 'oppSummon') continue;
+    if (isSummonLockedThisTurn(state, activator) && effectSummonsMonster(eff)) return { usable: false, reason: 'Hiệu ứng Đàn Trâu Cờ Lau cấm Triệu hồi quái khác trong lượt này.' };
     if (!checkTagCondition(state, activator, eff, card, context)) return { usable: false, reason: 'Chưa đủ điều kiện kích hoạt lá bài.' };
     const costCheck = canTagPayCost(state, activator, eff.cost, card);
     if (!costCheck.ok) return { usable: false, reason: costCheck.reason };
     const isRevive = (eff.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster');
-    if (eff.targets?.length && !eff.targets.every((sp) => getTagValidTargets(state, activator, sp, card.uid, isRevive).length >= (sp.count || 1))) {
-      return { usable: false, reason: 'Không có mục tiêu hợp lệ trên sân hoặc Mộ.' };
+    if (eff.targets?.length && !eff.allowZeroTargets) {
+      const checkSp = (sp) => getTagValidTargets(state, activator, sp, card.uid, isRevive).length >= (sp.count || 1);
+      if (!(eff.requireAllTargets ? eff.targets.every(checkSp) : eff.targets.some(checkSp))) {
+        return { usable: false, reason: 'Không có mục tiêu hợp lệ trên sân hoặc Mộ.' };
+      }
     }
     if ((eff.do || []).some((op) => op.op === 'specialSummon' && op.from === 'grave' || op.op === 'stealGraveMonster' || op.op === 'summonAsTrapMonster') && !state.teams[teamOf(activator)].monsters.some((m) => m === null)) {
       return { usable: false, reason: 'Sân quái đội đã đầy (6/6 ô).' };
@@ -234,6 +257,7 @@ export function specialSummonTagCard(state, seat, card, from, position, events, 
   const isSet = position === 'SET';
   Object.assign(card, { controller: seat, faceUp: !isSet, position: isSet ? 'DEF' : (position || 'ATK'), summonTurn: state.turn, setTurn: isSet ? state.turn : null, attacked: false, cannotAttackThisTurn: false, positionChangedTurn: null, equips: [], modifiers: [] });
   board.monsters[slot] = card;
+  markMonsterSummonedThisTurn(state, seat);
   events.push({ type: 'MONSTER_SUMMONED', player: seat, owner: card.owner, controller: seat, team: t, zone: 'monsters', slot, cardUid: card.uid, cardId: card.id, method, from, position: isSet ? 'SET' : card.position, faceUp: !isSet });
   return true;
 }

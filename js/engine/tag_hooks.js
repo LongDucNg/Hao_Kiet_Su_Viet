@@ -36,10 +36,12 @@ export function isTagTribeTargetProtected(state, card, def) {
 export function isTagMonsterBound(state, monsterUid) {
   if (!state?.teams || !monsterUid) return false;
   const locked = isTagTrapLocked(state);
+  let tDef = null;
+  for (const b of state.teams) { const m = (b.monsters || []).find((x) => x?.uid === monsterUid); if (m) { tDef = getCardDef(m.id); break; } }
   for (const b of state.teams) {
     for (const s of b.spells || []) {
       if (!s || !s.faceUp || s.boundTargetUid !== monsterUid) continue;
-      if (locked && getCardDef(s.id)?.kind === 'trap') continue;
+      if ((locked || tDef?.trapImmune) && getCardDef(s.id)?.kind === 'trap') continue;
       return true;
     }
   }
@@ -192,7 +194,12 @@ export function checkTagCondition(state, seat, rawEffect, sourceCard, context = 
   if (cond.minSelfFaceUpMonsters && myB.monsters.filter((m) => m && m.faceUp).length < cond.minSelfFaceUpMonsters) return false;
   if (cond.minOppMonsters && oppB.monsters.filter(Boolean).length < cond.minOppMonsters) return false;
   if (cond.minOppFaceUpMonsters && oppB.monsters.filter((m) => m && m.faceUp).length < cond.minOppFaceUpMonsters) return false;
+  if (cond.minOppSpellTraps && (oppB.spells.filter(Boolean).length + (oppB.field ? 1 : 0)) < cond.minOppSpellTraps) return false;
+  if (cond.oppTurnOnly && teamOf(state.active) === myT) return false;
+  if (cond.phase && state.phase !== cond.phase) return false;
+  if (cond.noBattleConducted && state.battlePhaseConductedThisTurn) return false;
   if (cond.noNormalSummonUsed && state.active === seat && pl.normalSummonUsed) return false;
+  if (cond.noMonsterSummonedThisTurn && (state.summonedMonsterThisTurn?.[seat] || state.summonLockedThisTurn?.[seat])) return false;
   if (Number.isFinite(cond.minSelfLp) && pl.lp < cond.minSelfLp) return false;
   if (Number.isFinite(cond.minEmptyMonsterSlots) && myB.monsters.filter((m) => m === null).length < cond.minEmptyMonsterSlots) return false;
   if (cond.hasBoundTarget) {
@@ -229,7 +236,7 @@ export function checkTagCondition(state, seat, rawEffect, sourceCard, context = 
   if (cond.targetArchetype && (!context.targetId || getCardDef(context.targetId)?.archetype !== cond.targetArchetype)) return false;
   if (cond.respondKind) {
     const top = state.chain[state.chain.length - 1];
-    if (!top || teamOf(top.player) === myT) return false;
+    if (!top || (!cond.respondAnySide && teamOf(top.player) === myT)) return false;
     if (cond.respondKind !== 'any' && getCardDef(top.cardId)?.kind !== cond.respondKind) return false;
   }
   return true;

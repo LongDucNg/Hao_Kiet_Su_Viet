@@ -47,14 +47,14 @@ export const AM_TY_CARDS = Object.freeze([
   {
     id: 'xich_am_hon', name: 'Xích Âm Hồn', kind: 'trap', sub: ['continuous'],
     element: 'thuy', tribe: [], archetype: 'am_ty', art: 'assets/cards/xich_am_hon.jpg',
-    text: 'Bẫy Liên Tục: Triệu hồi Đặc biệt lá này lên ô quái của bạn ở thế Thủ (ATK 0 / DEF 3000, không thể tấn công).',
-    effects: [{ on: 'activate', speed: 2, do: [{ op: 'summonAsTrapMonster', atk: 0, def: 3000, level: 10, position: 'DEF', cannotAttack: true }] }]
+    text: 'Bẫy Liên Tục: Triệu hồi Đặc biệt lá này lên ô quái của bạn ở thế Thủ (Cấp 4, ATK 0 / DEF 2000, không thể tấn công).',
+    effects: [{ on: 'activate', speed: 2, do: [{ op: 'summonAsTrapMonster', atk: 0, def: 2000, level: 4, position: 'DEF', cannotAttack: true }] }]
   },
   {
     id: 'so_sinh_tu_d', name: 'Sổ Sinh Tử · Chữ D', kind: 'trap', sub: ['continuous'],
     element: 'tho', tribe: [], archetype: 'am_ty', destinyLetter: 'D',
     art: 'assets/cards/so_sinh_tu_d.jpg',
-    text: 'Bẫy Liên Tục (D-E-A-T-H): khi lá này ngửa, cuối mỗi lượt đối thủ tự đặt ngửa lần lượt Tử Phù E → A → T → H từ tay/bộ bài. Đủ 5 chữ thì thắng ngay! Một lá rời sân thì cả bộ xuống Mộ.'
+    text: 'Bẫy Liên Tục (D-E-A-T-H): cuối mỗi lượt của đối thủ, tự động đặt ngửa Tử Phù E, A, T, H theo thứ tự từ tay/Bộ bài của chủ lá. Đủ 5 chữ thì thắng ngay! Một lá rời sân thì cả bộ xuống Mộ.'
   },
   {
     id: 'tu_phu_e', name: 'Tử Phù · Chữ E', kind: 'spell', sub: ['continuous'],

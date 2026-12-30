@@ -88,13 +88,13 @@ export function registerStage3ExtraTests(test, assert) {
     assert.equal(r.state.players[0].hand.length, p0HandBefore + 1, 'Binh Thư Yếu Lược rút 1 lá cho P0');
     assert.equal(r.state.players[1].hand.length, p1HandBefore + 1, 'Trần Bình Trọng rút 1 lá cho P1');
 
-    // Trần Bình Trọng bị phá bởi hiệu ứng Phép (Lôi Đình Đột Kích) cũng phải nổ hiệu ứng rút 1 lá!
-    const effSt = cloneState(base);
+    // Trần Bình Trọng (ATK 2100) bị phá bởi hiệu ứng Phép (Ngàn Mũi Phi Đao) cũng phải nổ hiệu ứng rút 1 lá!
+    const effSt = makeDuel(['ngan_mui_phi_dao', 'ky_binh_dai_viet'], ['ky_binh_dai_viet']);
+    effSt.players[0].monsters[0] = { ...createCardInstance('phap_su_nguyen_minh_khong', 0, 'ps0'), faceUp: true, position: 'ATK', summonTurn: 1 };
     effSt.players[1].monsters[0] = { ...createCardInstance('tran_binh_trong', 1, 'tbt2'), faceUp: true, position: 'ATK', summonTurn: 1 };
     const p1HandBefore2 = effSt.players[1].hand.length;
-    const bolt = effSt.players[0].hand[0];
-    let s2 = applyAction(effSt, getLegalActions(effSt, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === bolt.uid)).state;
-    s2 = applyAction(s2, getLegalActions(s2, 0).find((a) => a.type === 'SELECT_COST_DISCARD')).state;
+    const knife = effSt.players[0].hand[0];
+    let s2 = applyAction(effSt, getLegalActions(effSt, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === knife.uid)).state;
     s2 = applyAction(s2, { type: 'SELECT_TARGET', player: 0, targetUid: 'tbt2' }).state;
     assert.equal(s2.players[1].hand.length, p1HandBefore2 + 1, 'Trần Bình Trọng bị phá bởi hiệu ứng vẫn rút 1 lá cho P1');
   });
@@ -154,7 +154,7 @@ export function registerStage3ExtraTests(test, assert) {
   });
 
   test('Hồi Sinh Hào Kiệt (Lv<=6 DEF), Hai Bà Trưng (SKIP_PENDING) và bảo mật SELECT_SEARCH qua maskStateForPlayer', () => {
-    const base = makeDuel(['hoi_sinh_hao_kiet', 'nguyen_trai'], ['ky_binh_dai_viet'], ['rung_lam_son']);
+    const base = makeDuel(['hoi_sinh_hao_kiet', 'nguyen_trai'], ['ky_binh_dai_viet'], ['tap_kich_dem']);
     const st = cloneState(base);
     st.players[0].grave.push(createCardInstance('le_loi', 0, 'g_ll'));
 
@@ -166,14 +166,14 @@ export function registerStage3ExtraTests(test, assert) {
     assert.equal(cur.players[0].monsters[0].id, 'le_loi', 'Hồi Sinh Hào Kiệt triệu hồi quái từ Mộ');
     assert.equal(cur.players[0].monsters[0].position, 'DEF', 'Hồi Sinh Hào Kiệt triệu hồi ở thế thủ ngửa khi chọn DEF');
 
-    // Kiểm tra SELECT_SEARCH qua maskStateForPlayer: P0 thấy candidates có id, P1 bị ẩn hoàn toàn
+    // Kiểm tra SELECT_SEARCH qua maskStateForPlayer: Nguyễn Trãi tìm Phép Tức Thời, P0 thấy candidates có id, P1 bị ẩn hoàn toàn
     const trai = cur.players[0].hand.find((c) => c.id === 'nguyen_trai');
     cur = applyAction(cur, { type: 'NORMAL_SUMMON', player: 0, cardUid: trai.uid }).state;
     cur = applyAction(cur, { type: 'ACCEPT_TRIGGER', player: 0 }).state;
     assert.equal(cur.pending.type, 'SELECT_SEARCH');
     const viewP0 = maskStateForPlayer(cur, 0);
     const viewP1 = maskStateForPlayer(cur, 1);
-    assert.ok(viewP0.pending.candidates.some((c) => c.id === 'rung_lam_son'), 'P0 đọc được candidates ngay trên viewState đã lọc');
+    assert.ok(viewP0.pending.candidates.some((c) => c.id === 'tap_kich_dem'), 'P0 đọc được Phép Tức Thời trong candidates trên viewState');
     assert.equal(viewP1.pending.candidates, undefined, 'P1 không được thấy danh sách tìm bài của P0');
     assert.equal(viewP1.pending.waiting, true);
   });

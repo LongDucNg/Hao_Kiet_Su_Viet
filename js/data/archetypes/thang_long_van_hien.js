@@ -31,7 +31,7 @@ export const THANG_LONG_VAN_HIEN_CARDS = Object.freeze([
     element: 'kim', tribe: ['quan_che'], archetype: 'thang_long_van_hien',
     level: 3, atk: 1000, def: 1500, art: 'assets/cards/tho_ren_duc_kiem.jpg',
     text: 'Mỗi lượt 1 lần khi Lật: tìm 1 lá Phép Trang Bị từ Bộ bài lên tay.',
-    effects: [{ on: 'flip', speed: 1, oncePerTurn: true, mandatory: true, do: [{ op: 'search', filter: { kind: 'spell', subs: ['equip'] } }] }]
+    effects: [{ on: 'flip', speed: 1, oncePerTurn: true, mandatory: true, do: [{ op: 'search', filter: { kind: 'spell', sub: 'equip' } }] }]
   },
   {
     id: 'hoang_trieu_hong_duc_lenh', name: 'Hoàng Triều Hồng Đức Lệnh', kind: 'monster', sub: ['fusion', 'effect'],

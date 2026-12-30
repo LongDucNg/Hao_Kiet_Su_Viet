@@ -3,8 +3,9 @@
 import { getCardDef } from '../data/cards.js';
 import { normalizeDifficulty } from '../data/opponents.js';
 import { getEffectiveStats } from '../engine/effects.js';
-import { getRequiredTributes } from '../engine/summon.js';
+import { getRequiredTributesForState } from '../engine/card_mechanics.js';
 import { computeThreatScore, isWinconCard } from './memory.js';
+import { scoreExpansionPending } from './tactics_expansion.js';
 
 export function getCardOps(def) {
   const ops = [];
@@ -101,9 +102,9 @@ export function scorePendingChoice(masked, aiIndex, action, difficulty = 'medium
   const tier = normalizeDifficulty(difficulty);
   const isEasy = tier === 'easy';
   const isHigh = tier === 'hard' || tier === 'challenge';
-  const me = masked.players[aiIndex];
-  const opp = masked.players[1 - aiIndex];
-  const p = masked.pending || {};
+  const me = masked.players[aiIndex], opp = masked.players[1 - aiIndex], p = masked.pending || {};
+  const expPending = scoreExpansionPending(masked, aiIndex, action, tier, findCardInMasked);
+  if (expPending !== null) return expPending;
 
   if (action.type === 'SELECT_TARGET') {
     const found = findCardInMasked(masked, aiIndex, action.targetUid);
@@ -184,11 +185,11 @@ export function scorePendingChoice(masked, aiIndex, action, difficulty = 'medium
     // Quản lý gạch bài chuẩn pro: khi sân trống và tay kẹt nhiều quái Hiến tế Lv5+, bỏ gạch Lv7+/trùng thay vì bỏ quái Lv<=4 duy nhất!
     const myMonsCount = me.monsters.filter(Boolean).length;
     const lv4Playables = me.hand.filter((x) => { const d = getCardDef(x.id); return d?.kind === 'monster' && !d.specialSummonOnly && (d.level || 0) <= 4; });
-    const reqTrib = def.kind === 'monster' ? getRequiredTributes(def) : 0;
+    const reqTrib = def.kind === 'monster' ? getRequiredTributesForState(masked, aiIndex, def) : 0;
     if (tier === 'challenge' && def.kind === 'monster' && !def.specialSummonOnly) {
-      if (reqTrib === 0 && myMonsCount === 0 && lv4Playables.length <= 1) return -620; // Giữ quái Lv<=4 duy nhất khi sân trống!
-      if (reqTrib >= 2 && myMonsCount < 2) return 760; // Gạch 2 hiến tế khi chưa đủ quái trên sân
-      const tribCount = me.hand.filter((x) => { const d = getCardDef(x.id); return d?.kind === 'monster' && getRequiredTributes(d) > 0; }).length;
+      if (reqTrib === 0 && myMonsCount === 0 && lv4Playables.length <= 1) return -620;
+      if (reqTrib >= 2 && myMonsCount < 2) return 760;
+      const tribCount = me.hand.filter((x) => { const d = getCardDef(x.id); return d?.kind === 'monster' && getRequiredTributesForState(masked, aiIndex, d) > 0; }).length;
       if (reqTrib >= 1 && myMonsCount === 0 && tribCount >= 2) return 680; // Tay kẹt ≥2 quái hiến tế
     }
     if (tier === 'challenge' && isWinconCard(def) && reqTrib <= myMonsCount) return -380;
@@ -274,7 +275,7 @@ export function scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo) {
     return 1050;
   }
   if (!def) return null;
-  if (def.id === 'tan_vien_son_thanh') return (opp.lp <= 4000 || oppInfo.totalMons >= 2) ? 2400 : -200;
+  if (def.id === 'tan_vien_son_thanh') return (oppInfo.totalMons >= 2 || oppInfo.bestAtk >= 3000) ? 2400 : -200;
   if (def.id === 'so_sinh_tu_d') return 1420;
   if (def.id === 'ong_but_thoi_gian') return (oppInfo.totalMons >= 2 || oppInfo.bestAtk >= 2000 || me.monsters.some((m) => m?.faceUp && m.id === 'rong_con')) ? 980 : -350;
   if (def.id === 'coc_tia_cau_mua') { const inc = masked.pending?.context?.attackerAtk || 0; return (inc >= me.lp || inc >= 1500) ? 1680 : -120; }
@@ -282,8 +283,8 @@ export function scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo) {
   return null;
 }
 
-export function getTributeNetDelta(masked, me, def, isSet) {
-  const req = getRequiredTributes(def);
+export function getTributeNetDelta(masked, me, def, isSet, aiIndex = masked?.active ?? 0) {
+  const req = getRequiredTributesForState(masked, aiIndex, def);
   if (req <= 0) return 0;
   const fieldVals = me.monsters.filter((m) => m && !m.cannotTributeForSummon)
     .map((m) => { const st = getEffectiveStats(masked, m); return Math.max(st.atk, st.def) + (m.equips?.length || 0) * 450 + (m.id === 'luu_nhan_chu_lam_son' ? -300 : 0); })

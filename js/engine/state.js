@@ -2,8 +2,9 @@
 
 import { createRngState, shuffleArray } from './rng.js';
 import { getCardDef } from '../data/cards.js';
-import { cleanupBoundTraps, cleanupDestinyBoardChain, triggerCoffinSellers } from './board_hooks.js';
+import { applyFieldToGraveSpellHeal, cleanupBoundTraps, cleanupDestinyBoardChain, triggerCoffinSellers } from './board_hooks.js';
 import { maskDicePending } from './dice_rules.js';
+import { maskCoinPending } from './coin_rules.js';
 
 export const PLAYER_COUNT = 2;
 export const HAND_LIMIT = 7;
@@ -29,10 +30,10 @@ export function createCardInstance(cardId, owner, uid) {
 
 export function resetCardFieldProps(card) {
   card.faceUp = false; card.position = null; card.setTurn = null; card.summonTurn = null;
-  card.attacked = false; card.cannotAttackThisTurn = false; card.cannotAttackForever = false;
+  card.attacked = false; card.attackedTargetUids = []; card.cannotAttackThisTurn = false; card.cannotAttackForever = false;
   card.positionChangedTurn = null; card.equips = []; card.equipTargetUid = null;
   card.boundTargetUid = null; card.isTrapMonster = false; card.trapMonsterStats = null;
-  card.destroyAtEndPhase = false; card.modifiers = [];
+  card.destroyAtEndPhase = false; card.battleProtectedByUids = []; card.swordsTurnsLeft = 0; card.swordsOwnerSide = null; card.modifiers = [];
 }
 
 function createEmptyPlayer() {
@@ -135,6 +136,7 @@ export function destroyAttachedEquips(state, equipUids, events) {
         resetCardFieldProps(eq);
         state.players[ownerIdx].grave.push(eq);
         events.push({ type: 'EQUIP_DESTROYED', player: ownerIdx, cardUid: eq.uid, cardId: eq.id, reason: 'TARGET_LEFT_FIELD' });
+        applyFieldToGraveSpellHeal(state, eq, events);
       }
     }
   }
@@ -150,6 +152,7 @@ export function sendMonsterToGrave(state, playerIndex, slotIndex, events, reason
   player.monsters[slotIndex] = null;
   const ownerIdx = monster.owner;
   resetCardFieldProps(monster);
+  monster.usedAsFusionMaterial = (reason === 'FUSION_MATERIAL');
   if (!isToken) state.players[ownerIdx].grave.push(monster);
 
   const evType = reason === 'TRIBUTE' ? 'MONSTER_TRIBUTED'
@@ -188,6 +191,7 @@ export function sendSpellOrFieldToGrave(state, playerIndex, zone, slotIndex, eve
     cardUid: card.uid, cardId: card.id, reason
   });
   cleanupDestinyBoardChain(state, playerIndex, card.id, events, sendSpellOrFieldToGrave);
+  applyFieldToGraveSpellHeal(state, card, events);
   return card;
 }
 
@@ -261,7 +265,7 @@ export function maskStateForPlayer(state, viewerIndex) {
   masked.players[opp].field = maskFaceDownCard(masked.players[opp].field);
 
   if (masked.pending && masked.pending.player !== viewerIndex) {
-    masked.pending = masked.pending.type === 'ROLL_DICE' ? maskDicePending(masked.pending, false) : { type: masked.pending.type, player: masked.pending.player, waiting: true };
+    masked.pending = masked.pending.type === 'ROLL_DICE' ? maskDicePending(masked.pending, false) : masked.pending.type === 'CHOOSE_COIN' ? maskCoinPending(masked.pending, false) : { type: masked.pending.type, player: masked.pending.player, waiting: true };
   }
   if (masked.pendingPrompt && masked.pendingPrompt.player !== viewerIndex) {
     masked.pendingPrompt = { kind: masked.pendingPrompt.kind, player: masked.pendingPrompt.player, waiting: true, required: 0, selectedCount: 0, cancelable: false, options: [] };
@@ -272,7 +276,8 @@ export function maskStateForPlayer(state, viewerIndex) {
 export function maskEventsForPlayer(events, viewerIndex) {
   return events.map((ev) => {
     if (ev.type === 'PENDING_SET' && ev.pending && ev.pending.player !== viewerIndex) {
-      return { type: ev.type, pending: ev.pending.type === 'ROLL_DICE' ? maskDicePending(ev.pending, false) : { type: ev.pending.type, player: ev.pending.player, waiting: true } };
+      const mp = ev.pending.type === 'ROLL_DICE' ? maskDicePending(ev.pending, false) : ev.pending.type === 'CHOOSE_COIN' ? maskCoinPending(ev.pending, false) : { type: ev.pending.type, player: ev.pending.player, waiting: true };
+      return { type: ev.type, pending: mp };
     }
     if (ev.player === viewerIndex) return { ...ev };
     if (ev.type === 'CARD_DRAWN') {

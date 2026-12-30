@@ -27,18 +27,20 @@ export function createTagOnlineSession({
   const clearDiceAutoTimer = () => { if (diceAutoTimer !== null) { clearTimeout(diceAutoTimer); diceAutoTimer = null; } };
   const scheduleHostDiceTimeout = () => {
     clearDiceAutoTimer();
-    if (role !== 'host' || destroyed || !fullState || fullState.winner !== null || fullState.pending?.type !== 'ROLL_DICE') return;
+    const pType = fullState?.pending?.type;
+    if (role !== 'host' || destroyed || !fullState || fullState.winner !== null || (pType !== 'ROLL_DICE' && pType !== 'CHOOSE_COIN')) return;
     const roller = fullState.pending.player, uidRef = fullState.pending.cardUid;
-    if (fullState.players[roller]?.seatType !== 'human') return;
+    const isHuman = fullState.players[roller]?.seatType === 'human';
     diceAutoTimer = setTimeout(() => {
       diceAutoTimer = null;
       hostBusy = hostBusy.then(async () => {
         if (destroyed || !fullState || fullState.winner !== null) return;
-        if (fullState.pending?.type !== 'ROLL_DICE' || fullState.pending.player !== roller || fullState.pending.cardUid !== uidRef) return;
-        const res = await processHostTagAction(transport, code, fullState, { type: 'ROLL_DICE', player: roller }, seatsMap, seq + 1);
+        if (fullState.pending?.type !== pType || fullState.pending.player !== roller || fullState.pending.cardUid !== uidRef) return;
+        const act = pType === 'CHOOSE_COIN' ? { type: 'FLIP_COIN', player: roller, call: 'HEADS' } : { type: 'ROLL_DICE', player: roller };
+        const res = await processHostTagAction(transport, code, fullState, act, seatsMap, seq + 1);
         if (res.ok) { fullState = res.state; seq = res.seq; scheduleHostDiceTimeout(); }
       }).catch(() => {});
-    }, 10500);
+    }, isHuman ? 10500 : 2400);
   };
 
   const parseViewPayload = (v) => {

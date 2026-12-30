@@ -1,6 +1,7 @@
 // Kiểm tra lý do chi tiết khi nút "Kích hoạt hiệu ứng" / Triệu hồi đặc biệt bị làm mờ (dùng chung 1vs1 & 2vs2 — thuần Engine)
 
 import { getCardDef } from '../data/cards.js';
+import { effectSummonsMonster, hasSameEquipAttached, isEquipSpellDef, isSummonLockedThisTurn } from './card_mechanics.js';
 import { getOptTag, matchesNormalizedFilter, normalizeCardEffects } from './effect_schema.js';
 import { findFieldCard } from './state.js';
 import { canPayCost, getValidTargets } from './effects.js';
@@ -73,8 +74,9 @@ function checkConditionReason(state, playerIndex, eff, card, is2v2) {
   const myMons = is2v2 ? state.teams[teamOf(playerIndex)].monsters : pl.monsters;
   const oppMons = is2v2 ? state.teams[oppTeamOf(playerIndex)].monsters : state.players[1 - playerIndex].monsters;
   if (cond.noNormalSummonUsed && state.active === playerIndex && pl.normalSummonUsed) return 'Lượt này đã Triệu hồi Thường nên không thể kích hoạt.';
+  if (cond.noMonsterSummonedThisTurn && (state.summonedMonsterThisTurn?.[playerIndex] || isSummonLockedThisTurn(state, playerIndex))) return 'Lượt này bạn đã Triệu hồi quái nên không thể kích hoạt Đàn Trâu Cờ Lau.';
   if (Number.isFinite(cond.minSelfLp) && pl.lp < cond.minSelfLp) return `Cần ít nhất ${cond.minSelfLp} LP để kích hoạt.`;
-  if (Number.isFinite(cond.minEmptyMonsterSlots) && myMons.filter((m) => m === null).length < cond.minEmptyMonsterSlots) return 'Không đủ ô quái trống trên sân.';
+  if (Number.isFinite(cond.minEmptyMonsterSlots) && myMons.filter((m) => m === null).length < cond.minEmptyMonsterSlots) return `Cần ít nhất ${cond.minEmptyMonsterSlots} ô quái trống trên sân.`;
   if (cond.minSelfMonsters && myMons.filter(Boolean).length < cond.minSelfMonsters) return 'Cần có ít nhất 1 quái trên sân mình.';
   if (cond.minSelfFaceUpMonsters && myMons.filter((m) => m && m.faceUp).length < cond.minSelfFaceUpMonsters) return 'Cần có ít nhất 1 quái ngửa trên sân mình.';
   if (cond.minOppMonsters && oppMons.filter(Boolean).length < cond.minOppMonsters) return 'Đối thủ không có quái trên sân.';
@@ -109,7 +111,19 @@ function checkResolutionReason(state, playerIndex, eff, card, zone, is2v2) {
   const isRevive = (eff.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster');
   for (const spec of eff.targets || []) {
     const tgts = is2v2 ? getTagValidTargets(state, playerIndex, spec, card.uid, isRevive) : getValidTargets(state, playerIndex, spec, card.uid, isRevive);
-    if (tgts.length < (spec.count || 1)) return describeTargetSpec(spec);
+    if (tgts.length < (spec.count || 1)) {
+      if (isEquipSpellDef(def) && spec.zone === 'monster') {
+        const pool = spec.side === 'self' ? myB.monsters : spec.side === 'opp' ? oppB.monsters : [...myB.monsters, ...oppB.monsters];
+        const dupMon = pool.find((m) => m && m.faceUp && hasSameEquipAttached(state, m, def.id, is2v2));
+        if (dupMon) {
+          return {
+            reason: `Mọi quái hợp lệ đều đã được trang bị "${def.name}" — hãy chọn hoặc triệu hồi quái khác.`,
+            duplicateEquip: { equipId: def.id, monsterId: dupMon.id, allEquipped: true }
+          };
+        }
+      }
+      return describeTargetSpec(spec);
+    }
   }
   const hasMonSlot = myB.monsters.some((m) => m === null);
   for (const op of eff.do || []) {
@@ -206,6 +220,7 @@ export function getDisabledCardMenuItems(state, playerIndex, cardUid, legalActio
   if (!targetEff) return out;
 
   let reason = null;
+  let duplicateEquip = null;
   if (!isOwner && zone === 'monsters') reason = 'Quái này thuộc quyền điều khiển của đồng đội.';
   else if (def.kind === 'trap' && (is2v2 ? isTagTrapLocked(state) : isTrapLocked(state))) reason = 'Bị Thạch Nhân Phá Trận cấm kích hoạt mọi lá Bẫy.';
   else if ((zone === 'spells' || zone === 'field') && !card.faceUp && card.setTurn === state.turn && (def.kind === 'trap' || subs.includes('quick'))) reason = 'Bẫy / Phép Tức Thời vừa úp không thể kích hoạt ngay trong lượt này.';
@@ -217,11 +232,15 @@ export function getDisabledCardMenuItems(state, playerIndex, cardUid, legalActio
   else if (targetEff.on === 'oppSummon') reason = 'Chỉ kích hoạt khi đối thủ vừa Triệu hồi quái phù hợp.';
   else if (targetEff.on === 'chainRespond') reason = 'Chỉ kích hoạt để phản công khi đối thủ vừa kích hoạt lá bài trong chuỗi.';
   else if (checkOptBlocked(state, playerIndex, card, targetEff)) reason = 'Đã dùng hiệu ứng này 1 lần trong lượt.';
-  else reason = checkConditionReason(state, playerIndex, targetEff, card, is2v2)
-    || checkCostReason(state, playerIndex, targetEff.cost, card, is2v2)
-    || checkResolutionReason(state, playerIndex, targetEff, card, zone, is2v2)
-    || (!isMyTurn && !isChainWin ? 'Chưa đến lượt hoặc chưa đúng thời điểm phản đòn.' : 'Chưa đủ điều kiện kích hoạt.');
+  else if (isSummonLockedThisTurn(state, playerIndex) && effectSummonsMonster(targetEff)) reason = 'Hiệu ứng Đàn Trâu Cờ Lau cấm Triệu hồi quái khác trong lượt này.';
+  else {
+    const resCheck = checkConditionReason(state, playerIndex, targetEff, card, is2v2)
+      || checkCostReason(state, playerIndex, targetEff.cost, card, is2v2)
+      || checkResolutionReason(state, playerIndex, targetEff, card, zone, is2v2);
+    if (resCheck && typeof resCheck === 'object') { reason = resCheck.reason; duplicateEquip = resCheck.duplicateEquip || null; }
+    else reason = resCheck || (!isMyTurn && !isChainWin ? 'Chưa đến lượt hoặc chưa đúng thời điểm phản đòn.' : 'Chưa đủ điều kiện kích hoạt.');
+  }
 
-  out.push({ key: 'DIS_ACT', label: 'Kích hoạt hiệu ứng', disabled: true, reason });
+  out.push({ key: 'DIS_ACT', label: 'Kích hoạt hiệu ứng', disabled: true, reason, ...(duplicateEquip ? { duplicateEquip } : {}) });
   return out;
 }

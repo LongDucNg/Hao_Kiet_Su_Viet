@@ -137,9 +137,9 @@ export function registerBatchETests(test, assert) {
 
   test('Đợt E #3: Bộ lọc archetype "Ngũ Hành Thần Tướng" kèm "Dung Hợp Hào Khí", Preset Deck 40/5 hợp lệ & AI chủ động Dung hợp', () => {
     const filtered = filterAndSortCards({ archetype: 'ngu_hanh_than_tuong' });
-    assert.equal(filtered.length, 14, '13 lá Ngũ Hành + 1 lá liên quan Dung Hợp Hào Khí = 14 lá');
+    assert.equal(filtered.length, 23, '22 lá Ngũ Hành + 1 lá liên quan Dung Hợp Hào Khí = 23 lá');
     assert.ok(filtered.some((c) => c.id === 'dung_hop_hao_khi'), 'Kết quả lọc Ngũ Hành phải kèm Dung Hợp Hào Khí');
-    assert.equal(filterAndSortCards({ archetype: 'ngu_hanh_than_tuong', kind: 'spell' }).length, 3, 'Kết hợp bộ lọc loại Phép: Hiệu Triệu + Ngũ Hành Trận + Dung Hợp Hào Khí');
+    assert.equal(filterAndSortCards({ archetype: 'ngu_hanh_than_tuong', kind: 'spell' }).length, 5, 'Kết hợp bộ lọc loại Phép: 4 Phép Ngũ Hành + Dung Hợp Hào Khí');
 
     const preset = PRESET_DECKS.ngu_hanh_than_tuong;
     assert.ok(preset && validateDeck(preset).valid, 'Bộ mẫu Ngũ Hành Thần Tướng phải hợp lệ');

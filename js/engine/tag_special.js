@@ -2,15 +2,12 @@
 
 import { getCardDef } from '../data/cards.js';
 import { matchesNormalizedFilter, normalizeCardEffects, normalizeEffect } from './effect_schema.js';
-import {
-  banishTagCard, findTagFieldCard, getAliveTeamSeats, oppTeamOf,
-  sendTagMonsterToGrave, teamOf, teamSeats
-} from './tag_state.js';
+import { banishTagCard, findTagFieldCard, getAliveTeamSeats, oppTeamOf, sendTagMonsterToGrave, teamOf, teamSeats } from './tag_state.js';
 import { checkTagCondition, isTagTrapLocked, triggerTagCoffinSellers } from './tag_hooks.js';
-import {
-  applyTagDamage, canTagPayCost, getTagEffectiveStats, getTagFusionCandidates,
-  getTagValidTargets, specialSummonTagCard
-} from './tag_effects.js';
+import { applyTagDamage, canTagPayCost, getTagEffectiveStats, getTagFusionCandidates, getTagValidTargets, specialSummonTagCard } from './tag_effects.js';
+import { getTagMiracleFusionCandidates, startTagMiracleFusion } from './tag_summon_ext.js';
+import { effectSummonsMonster, isSummonLockedThisTurn } from './card_mechanics.js';
+export { startTagMiracleFusion as startTagMiracleFusionPending };
 
 function getTagRitualSources(state, seat, excludeUid = null) {
   const pl = state.players[seat], board = state.teams[teamOf(seat)], out = [];
@@ -35,9 +32,10 @@ function canReachLevel(sources, idx, sum, minLv, req, needSlot, usedField) {
     || canReachLevel(sources, idx + 1, sum, minLv, req, needSlot, usedField);
 }
 
-export function canTagPerformRitual(state, seat, monsterId) {
+export function canTagPerformRitual(state, seat, monsterIdOrList) {
+  if (Array.isArray(monsterIdOrList)) return monsterIdOrList.some((id) => canTagPerformRitual(state, seat, id));
   const pl = state.players[seat], board = state.teams[teamOf(seat)];
-  const rc = pl?.hand?.find((c) => c.id === monsterId), def = getCardDef(monsterId);
+  const rc = pl?.hand?.find((c) => c.id === monsterIdOrList), def = getCardDef(monsterIdOrList);
   if (!rc || !def || !Number.isFinite(def.level)) return false;
   return canReachLevel(getTagRitualSources(state, seat, rc.uid), 0, 0, Infinity, def.level, !board.monsters.some((m) => m === null), false);
 }
@@ -51,12 +49,13 @@ export function getTagRitualTributeCandidates(state, p) {
   return sources.filter((c) => canReachLevel(sources.filter((x) => x.uid !== c.uid), 0, p.currentLevel + c.level, Math.min(curMin, c.level), p.requiredLevel, needSlot, usedField || c.zone === 'monsters'));
 }
 
-export function startTagRitualPending(state, seat, monsterId, events) {
-  const pl = state.players[seat], rc = pl?.hand?.find((c) => c.id === monsterId);
-  if (!rc || !canTagPerformRitual(state, seat, monsterId)) return;
-  const p = { type: 'SELECT_RITUAL_TRIBUTE', player: seat, monsterUid: rc.uid, monsterId: rc.id, requiredLevel: getCardDef(monsterId).level, currentLevel: 0, minSelectedLevel: null, selectedUids: [] };
-  p.candidates = getTagRitualTributeCandidates(state, p);
-  state.pending = p;
+export function startTagRitualPending(state, seat, monsterIdOrList, events) {
+  const ids = Array.isArray(monsterIdOrList) ? monsterIdOrList : [monsterIdOrList], pl = state.players[seat];
+  const list = ids.map((id) => { const rc = pl?.hand?.find((c) => c.id === id); return (rc && canTagPerformRitual(state, seat, id)) ? { uid: rc.uid, id: rc.id, level: getCardDef(id)?.level || 0 } : null; }).filter(Boolean);
+  if (list.length === 0) return;
+  if (list.length > 1) { state.pending = { type: 'SELECT_RITUAL_MONSTER', player: seat, candidates: list }; events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return; }
+  const pk = list[0], p = { type: 'SELECT_RITUAL_TRIBUTE', player: seat, monsterUid: pk.uid, monsterId: pk.id, requiredLevel: pk.level, currentLevel: 0, minSelectedLevel: null, selectedUids: [] };
+  p.candidates = getTagRitualTributeCandidates(state, p); state.pending = p;
   events.push({ type: 'PENDING_SET', pending: { ...p } });
 }
 
@@ -226,14 +225,15 @@ export function hasTagLegalResolutionTarget(state, seat, rawEffect, sourceCard) 
   if (!effect) return false;
   const myT = teamOf(seat), myB = state.teams[myT], oppB = state.teams[oppTeamOf(seat)], pl = state.players[seat];
   const isRevive = (effect.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster');
-  if (effect.targets.length > 0) {
+  if (effect.targets.length > 0 && !effect.allowZeroTargets) {
     const checkSpec = (sp) => getTagValidTargets(state, seat, sp, sourceCard?.uid, isRevive).length >= (sp.count || 1);
     if (!(effect.requireAllTargets ? effect.targets.every(checkSpec) : effect.targets.some(checkSpec))) return false;
   }
   const hasMonSlot = myB.monsters.some((m) => m === null);
   for (const op of effect.do || []) {
     if (op.mode === 'fusion' && getTagFusionCandidates(state, seat).length === 0) return false;
-    if (op.mode === 'ritual' && !canTagPerformRitual(state, seat, op.monsterId)) return false;
+    if (op.mode === 'miracleFusion' && getTagMiracleFusionCandidates(state, seat, op.archetype).length === 0) return false;
+    if (op.mode === 'ritual' && !canTagPerformRitual(state, seat, op.monsterIds || op.monsterId)) return false;
     if (op.op === 'specialSummon' && op.from === 'grave' && !hasMonSlot) return false;
     if (op.op === 'specialSummon' && op.from === 'hand' && (!hasMonSlot || !pl.hand.some((c) => c.uid !== sourceCard?.uid && matchesNormalizedFilter(getCardDef(c.id), op.filter)))) return false;
     if ((op.op === 'stealGraveMonster' || op.op === 'summonAsTrapMonster' || op.op === 'takeControl' || op.op === 'reviveSelfFromGrave') && !hasMonSlot) return false;
@@ -249,6 +249,7 @@ export function canTagActivateEffect(state, seat, card, zone, eff, context = {})
   const def = getCardDef(card.id);
   if (!def || !eff || def.cannotPlayManually) return false;
   if (def.kind === 'trap' && isTagTrapLocked(state)) return false;
+  if (isSummonLockedThisTurn(state, seat) && effectSummonsMonster(eff)) return false;
   if (!checkTagCondition(state, seat, eff, card, context)) return false;
   if (!canTagPayCost(state, seat, eff.cost, card).ok) return false;
   if (!hasTagLegalResolutionTarget(state, seat, eff, card)) return false;
@@ -287,9 +288,7 @@ export function collectTagEventTriggers(state, eventName, context = {}) {
       normalizeCardEffects(def).forEach((eff, idx) => {
         if (eventName === 'standby') { if (!((eff.on === 'standby' && ctrl === state.active) || (eff.on === 'oppStandby' && t !== activeT))) return; }
         else if (eff.on !== eventName) return;
-        if (canTagActivateEffect(state, ctrl, c, zone, eff, context)) {
-          found.push({ player: ctrl, cardUid: c.uid, cardId: c.id, zone, slot, effectIndex: idx, mandatory: Boolean(eff.mandatory), speed: eff.speed, context });
-        }
+        if (canTagActivateEffect(state, ctrl, c, zone, eff, context)) found.push({ player: ctrl, cardUid: c.uid, cardId: c.id, zone, slot, effectIndex: idx, mandatory: Boolean(eff.mandatory), speed: eff.speed, context });
       });
     }
   }

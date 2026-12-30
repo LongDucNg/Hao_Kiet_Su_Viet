@@ -17,7 +17,9 @@ const KNOWN_OPS = new Set([
   'otherArchetypeFieldCountStat', 'fieldAndGraveCountStat', 'sliferDrain', 'payLpTo', 'negateBattleDamage',
   'negateAttack', 'spawnTokens', 'bindTarget', 'crushCardVirus', 'timeWizardCoin', 'diceStatAll',
   'stealGraveMonster', 'reviveSelfFromGrave', 'oppRandomDiscard', 'summonAsTrapMonster',
-  'specialSummonExactFromGrave', 'damageDestroyedOrigAtk', 'takeControl'
+  'specialSummonExactFromGrave', 'damageDestroyedOrigAtk', 'takeControl',
+  'reduceHandLevels', 'soulExchange', 'ringOfDestruction', 'swordsOfRevealingLight',
+  'damageAttackerAtk', 'protectBattleWhileSourceFaceUp', 'returnTargetsToHand', 'graveArchetypeCountStat'
 ]);
 
 const pad12 = () => Array(12).fill('ky_binh_dai_viet');
@@ -44,12 +46,12 @@ const passTag = (st) => {
 };
 
 export function registerStageAAll185Tests(test, assert) {
-  test('GĐ A #4: Rà quét lược đồ toàn bộ 185/185 lá — 100% op hợp lệ, không còn lỗi tên op hay điều kiện chết', () => {
-    assert.equal(CARDS.length, 185, 'Đủ 185 lá bài');
+  test('GĐ A #4: Rà quét lược đồ toàn bộ 208/208 lá — 100% op hợp lệ, không còn lỗi tên op hay điều kiện chết', () => {
+    assert.equal(CARDS.length, 208, 'Đủ 208 lá bài');
     let effectCardCount = 0;
     for (const c of CARDS) {
       const effs = normalizeCardEffects(c);
-      if (effs.length > 0 || c.piercing || c.trapLock || c.protectTribeTarget || c.coffinBurn || c.destinyLetter || c.battleDestroyImmuneOpt || c.immuneToOppEffectDestroy || c.directAttackRule || c.exodiaPiece) {
+      if (effs.length > 0 || c.piercing || c.trapLock || c.protectTribeTarget || c.coffinBurn || c.destinyLetter || c.battleDestroyImmuneOpt || c.immuneToOppEffectDestroy || c.directAttackRule || c.exodiaPiece || c.doubleTributeElement || c.bigShieldGardna || c.battleDestroyImmune || c.immuneToTraps || c.attackAllOppMonsters) {
         effectCardCount += 1;
       }
       for (const eff of effs) {
@@ -58,10 +60,10 @@ export function registerStageAAll185Tests(test, assert) {
         }
       }
     }
-    assert.ok(effectCardCount >= 150, `Phải phủ trên 150 lá có hiệu ứng/cơ chế (đạt ${effectCardCount})`);
-    // Xác nhận xung đột mô tả HKSV-081 (Thần Kim Quy) chưa tự ý sửa luật
+    assert.ok(effectCardCount >= 170, `Phải phủ trên 170 lá có hiệu ứng/cơ chế (đạt ${effectCardCount})`);
+    // Xác nhận Truyền Thuyết Núi Tản đã hỗ trợ cả Âu Cơ Tiên Rồng lẫn Thần Kim Quy Trấn Quốc
     assert.equal(getCardDef('than_kim_quy_tran_quoc').ritualSpell, 'truyen_thuyet_nui_tan');
-    assert.equal(getCardDef('truyen_thuyet_nui_tan').ritualMonster, 'au_co_tien_rong');
+    assert.deepEqual(getCardDef('truyen_thuyet_nui_tan').ritualMonsters, ['au_co_tien_rong', 'than_kim_quy_tran_quoc']);
   });
 
   test('GĐ A #5: Đồng bộ 2vs2 — Ignition, Quick, Hand Trap, Flip, Trigger Triệu hồi/Phá hủy/Standby, Ritual, Thần, Jinzo, D-E-A-T-H & Battle Replay', () => {
@@ -174,9 +176,9 @@ export function registerStageAAll185Tests(test, assert) {
   });
 
   test('GĐ A #7: Kiểm chứng từng lá bài có hiệu ứng kích hoạt được thực thi không lỗi trong Engine 1vs1', () => {
-    // Quét tất cả 14 quái Ignition & 5 quái Quick trên sân 1vs1 để chắc chắn 100% nhận diện đúng legal action & disabled reason
+    // Quét tất cả 22 quái Ignition & Quick trên sân 1vs1 để chắc chắn 100% nhận diện đúng legal action & disabled reason
     const ignQuick = CARDS.filter((c) => c.kind === 'monster' && normalizeCardEffects(c).some((e) => e.on === 'ignition' || e.on === 'quick'));
-    assert.equal(ignQuick.length, 19, 'Phải có đúng 19 quái Ignition/Quick (14 Ignition + 5 Quick)');
+    assert.equal(ignQuick.length, 22, 'Phải có đúng 22 quái Ignition/Quick (17 Ignition + 5 Quick)');
     for (const def of ignQuick) {
       const st = createGame({
         seed: 77, skipShuffle: true, initialHandSize: 2,

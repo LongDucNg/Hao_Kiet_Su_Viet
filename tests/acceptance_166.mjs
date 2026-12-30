@@ -10,17 +10,18 @@ import { BO3_WIN_REWARD, createMemoryStorage, getBo3WinRewardCount, loadProfile,
 const errors = [];
 const assert = (cond, msg) => { if (!cond) errors.push(msg); };
 
-// 1. Đủ 185 lá, không trùng ID, đủ 18 archetype
-assert(CARDS.length === 185, `Tổng số lá phải là 185 (nhận ${CARDS.length})`);
-assert(Object.keys(CARDS_BY_ID).length === 185, `ID duy nhất phải là 185 (nhận ${Object.keys(CARDS_BY_ID).length})`);
+// 1. Đủ 208 lá, không trùng ID, đủ 18 archetype
+assert(CARDS.length === 208, `Tổng số lá phải là 208 (nhận ${CARDS.length})`);
+assert(Object.keys(CARDS_BY_ID).length === 208, `ID duy nhất phải là 208 (nhận ${Object.keys(CARDS_BY_ID).length})`);
 assert(ARCHETYPE_IDS.length === 18 && Object.keys(ARCHETYPE_POOLS).length === 18, 'Phải có đủ 18 Archetype');
-assert(UNIVERSAL_STAPLES.length === 14 && DIVINE_CARDS.length === 4, 'Đủ 14 Staples và 4 Thần Minh');
+assert(UNIVERSAL_STAPLES.length === 15 && DIVINE_CARDS.length === 4, 'Đủ 15 Staples và 4 Thần Minh');
 
 // 2. Kiểm tra từng lá: VI/EN 1-1, 1 Tộc hợp lệ, bội số 100, trần sức mạnh Battle City
 function checkObjMultiples(card, obj, path = 'effects') {
   if (!obj || typeof obj !== 'object') return;
   if (Array.isArray(obj)) { obj.forEach((x, i) => checkObjMultiples(card, x, `${path}[${i}]`)); return; }
   for (const [k, v] of Object.entries(obj)) {
+    if (k === 'amount' && obj.op === 'reduceHandLevels') continue;
     if (['atk', 'def', 'amount', 'lp', 'damage', 'heal', 'atkPerCard', 'defPerCard', 'perCard', 'perPip', 'leaveLp', 'minAtk', 'maxAtk', 'summonedMinAtk', 'summonedMaxAtk'].includes(k) && typeof v === 'number') {
       assert(v % 100 === 0, `${card.id}.${path}.${k}=${v} không chia hết 100`);
     } else if (typeof v === 'object' && v !== null) {

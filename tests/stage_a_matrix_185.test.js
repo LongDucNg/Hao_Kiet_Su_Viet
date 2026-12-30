@@ -68,13 +68,22 @@ function setupRichContext(st, def) {
   if (def.id === 'dung_hop_hao_khi') {
     st.players[0].extra.push(createCardInstance('binh_ngo_kiem_thanh', 0, 'ex_bn'));
   }
+  if (def.id === 'hoi_khi_dung_hop') {
+    st.players[0].grave.push(createCardInstance('dung_hop_hao_khi', 0, 'g_poly'), Object.assign(createCardInstance('kim_than_tuong', 0, 'g_fm'), { usedAsFusionMaterial: true }));
+  }
+  if (def.id === 'ky_tich_dung_hop') {
+    st.players[0].extra.push(createCardInstance('loi_kiem_than_tuong', 0, 'ex_lk'));
+    st.players[0].grave.push(createCardInstance('kim_than_tuong', 0, 'g_mf1'), createCardInstance('hoa_than_tuong', 0, 'g_mf2'));
+  }
+  if (def.id === 'loi_dao') st.players[0].monsters[3] = Object.assign(createCardInstance('nghia_quan_lam_son', 0, 's_war'), { faceUp: true, position: 'ATK', summonTurn: 0 });
   if (def.id === 'doc_trung_diet_binh') st.players[0].monsters[3] = Object.assign(createCardInstance('ky_binh_dai_viet', 0, 's_1500'), { faceUp: true, position: 'ATK', summonTurn: 0 });
+  if (def.id === 'dan_trau_co_lau') st.players[0].monsters = [st.players[0].monsters[0], null, null, null, null];
 }
 
 export function registerStageAMatrix185Tests(test, assert) {
-  test('GĐ A #8: Thực thi trực tiếp toàn bộ 36 Phép & 23 Bẫy trong Engine 1vs1 (100% đúng luật & không lỗi)', () => {
+  test('GĐ A #8: Thực thi trực tiếp toàn bộ 46 Phép & 25 Bẫy trong Engine 1vs1 (100% đúng luật & không lỗi)', () => {
     const stCards = CARDS.filter((c) => c.kind === 'spell' || c.kind === 'trap');
-    assert.equal(stCards.length, 59, 'Đủ 36 Phép + 23 Bẫy = 59 lá');
+    assert.equal(stCards.length, 71, 'Đủ 46 Phép + 25 Bẫy = 71 lá');
     let tested = 0;
 
     for (const def of stCards) {
@@ -141,6 +150,16 @@ export function registerStageAMatrix185Tests(test, assert) {
       } else {
         const st = makeBase(['ky_binh_dai_viet'], ['ky_binh_dai_viet']);
         setupRichContext(st, def);
+        if (def.id === 'vong_lua_diet_vong') {
+          st.active = 1;
+          const setT = putST(st, 0, 1, def.id, 'act_tr', false);
+          let cur = applyAction(st, { type: 'CHANGE_PHASE', player: 1, phase: 'BP' }).state;
+          cur = applyAction(cur, { type: 'DECLARE_ATTACK', player: 1, attackerUid: 'o_atk', targetUid: 's_ll' }).state;
+          const act = getLegalActions(cur, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === setT.uid);
+          assert.ok(act, `Bẫy ${def.name} (${def.id}) phải kích hoạt được trong lượt đối thủ`);
+          assert.ok(autoResolve(applyAction(cur, act).state).pending === null);
+          tested += 1; continue;
+        }
         const setT = putST(st, 0, 1, def.id, 'act_tr', false);
         const act = getLegalActions(st, 0).find((a) => a.type === 'ACTIVATE_EFFECT' && a.cardUid === setT.uid);
         assert.ok(act, `Bẫy ${def.name} (${def.id}) phải kích hoạt được khi lật`);
@@ -148,12 +167,12 @@ export function registerStageAMatrix185Tests(test, assert) {
         tested += 1;
       }
     }
-    assert.equal(tested, 59, 'Tất cả 59/59 Phép & Bẫy đã chạy kiểm chứng trực tiếp');
+    assert.equal(tested, 71, 'Tất cả 71/71 Phép & Bẫy đã chạy kiểm chứng trực tiếp');
   });
 
-  test('GĐ A #9: Thực thi trực tiếp toàn bộ 126 Quái vật (104 Main + 22 Extra — Trigger, Flip, Continuous, Fusion, Contact, Ritual, Thần)', () => {
+  test('GĐ A #9: Thực thi trực tiếp toàn bộ 137 Quái vật (109 Main + 28 Extra — Trigger, Flip, Continuous, Fusion, Contact, Ritual, Thần)', () => {
     const mons = CARDS.filter((c) => c.kind === 'monster');
-    assert.equal(mons.length, 126, 'Đủ 126 Quái vật');
+    assert.equal(mons.length, 137, 'Đủ 137 Quái vật');
     let checked = 0;
 
     for (const def of mons) {
@@ -192,6 +211,6 @@ export function registerStageAMatrix185Tests(test, assert) {
       }
       checked += 1;
     }
-    assert.equal(checked, 126, 'Đã kiểm tra trực tiếp 126/126 Quái vật');
+    assert.equal(checked, 137, 'Đã kiểm tra trực tiếp 137/137 Quái vật');
   });
 }

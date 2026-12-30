@@ -5,6 +5,8 @@ import { createRngState, shuffleArray } from './rng.js';
 import { HAND_LIMIT, PHASES, START_HAND, START_LP, cloneState, createCardInstance, resetCardFieldProps } from './state.js';
 import { checkExodiaVictory } from './exodia_rules.js';
 import { maskDicePending } from './dice_rules.js';
+import { maskCoinPending } from './coin_rules.js';
+import { applyFieldToGraveSpellHeal } from './board_hooks.js';
 import { cleanupTagBoundTraps, cleanupTagDestinyBoardChain, triggerTagCoffinSellers } from './tag_hooks.js';
 
 export const TAG_PLAYER_COUNT = 4;
@@ -59,6 +61,7 @@ export function sendTagMonsterToGrave(state, teamIndex, slot, events, reason = '
   board.monsters[slot] = null;
   const owner = card.owner, controller = card.controller ?? owner;
   resetCardFieldProps(card);
+  card.usedAsFusionMaterial = (reason === 'FUSION_MATERIAL');
   if (!isToken && state.players[owner]) state.players[owner].grave.push(card);
   const type = reason === 'TRIBUTE' ? 'MONSTER_TRIBUTED' : reason === 'FUSION_MATERIAL' ? 'CARD_SENT_TO_GRAVE' : 'MONSTER_DESTROYED';
   events.push({ type, player: controller, owner, controller, team: teamIndex, zone: 'monsters', slot, cardUid: card.uid, cardId: card.id, reason });
@@ -88,6 +91,7 @@ export function sendTagSpellOrFieldToGrave(state, teamIndex, zone, slot, events,
   if (state.players[owner]) state.players[owner].grave.push(card);
   events.push({ type: reason === 'RESOLVED' || reason === 'REPLACED' ? 'SPELL_TRAP_TO_GRAVE' : 'SPELL_TRAP_DESTROYED', player: controller, owner, controller, team: teamIndex, zone, slot, cardUid: card.uid, cardId: card.id, reason });
   cleanupTagDestinyBoardChain(state, teamIndex, card.id, events, sendTagSpellOrFieldToGrave);
+  applyFieldToGraveSpellHeal(state, card, events);
   return card;
 }
 
@@ -146,6 +150,7 @@ export function eliminateTagPlayer(state, seat, events, reason = 'LP_ZERO') {
     }
   }
   pl.hand = [];
+  if (Array.isArray(state.surrenderVotes)) state.surrenderVotes[t] = null;
   events.push({ type: 'PLAYER_ELIMINATED', player: seat, team: t, reason });
   checkTagVictory(state, events, reason);
 }
@@ -220,7 +225,8 @@ export function createTagGame({
     battleContext: null, continuation: null,
     usedEffectsThisTurn: [], tempBanished: [], zoneProtections: [],
     pendingSpecialSummon: null, pendingDestroyedCards: [], pendingTributedCards: [], pendingFieldToGraveCards: [],
-    chainToggle: [true, true, true, true]
+    chainToggle: [true, true, true, true],
+    surrenderVotes: [null, null]
   };
 
   const events = [
@@ -254,20 +260,22 @@ export function maskTagStateForPlayer(state, viewerSeat) {
   oppBoard.monsters = oppBoard.monsters.map((m) => (m && !m.faceUp ? hide(m) : m));
   oppBoard.spells = oppBoard.spells.map((s) => (s && !s.faceUp ? hide(s) : s));
   if (oppBoard.field && !oppBoard.field.faceUp) oppBoard.field = hide(oppBoard.field);
+  const rv = Array.isArray(masked.surrenderVotes) ? masked.surrenderVotes : [null, null];
+  masked.surrenderVotes = [myTeam === 0 ? rv[0] : null, myTeam === 1 ? rv[1] : null];
 
   if (masked.pending) {
     const p = masked.pending;
     const isMyPending = p.type === 'CHAIN_RESPONSE'
       ? p.respondingTeam === myTeam
       : p.player === viewerSeat;
-    if (!isMyPending) masked.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : { type: p.type, player: p.player ?? null, respondingTeam: p.respondingTeam ?? null, waiting: true };
+    if (!isMyPending) masked.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : p.type === 'CHOOSE_COIN' ? maskCoinPending(p, false) : { type: p.type, player: p.player ?? null, respondingTeam: p.respondingTeam ?? null, waiting: true };
   }
   return masked;
 }
 
 export function maskTagEventsForPlayer(events, viewerSeat) {
   const myTeam = teamOf(viewerSeat);
-  return (events || []).map((ev) => {
+  return (events || []).filter((ev) => !(ev && typeof ev.team === 'number' && ev.team !== myTeam && (ev.type === 'SURRENDER_VOTE_STARTED' || ev.type === 'SURRENDER_VOTE_REJECTED' || ev.type === 'SURRENDER_VOTE_CANCELLED'))).map((ev) => {
     if (!ev || typeof ev !== 'object') return ev;
     const copy = { ...ev };
     const isOpp = typeof copy.player === 'number' && teamOf(copy.player) !== myTeam;
@@ -276,7 +284,7 @@ export function maskTagEventsForPlayer(events, viewerSeat) {
     if (copy.type === 'PENDING_SET' && copy.pending) {
       const p = copy.pending;
       const mine = p.type === 'CHAIN_RESPONSE' ? p.respondingTeam === myTeam : p.player === viewerSeat;
-      if (!mine) copy.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : { type: p.type, player: p.player ?? null, waiting: true };
+      if (!mine) copy.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : p.type === 'CHOOSE_COIN' ? maskCoinPending(p, false) : { type: p.type, player: p.player ?? null, waiting: true };
     }
     return copy;
   });

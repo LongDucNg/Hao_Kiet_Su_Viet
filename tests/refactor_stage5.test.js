@@ -92,7 +92,7 @@ export function registerRefactorStage5Tests(test, assert) {
     await new Promise((r) => setTimeout(r, 15));
 
     assert.ok(hostView && guestView, 'Sau khi chọn lượt, cả 2 bên nhận góc nhìn ván đấu');
-    assert.equal(latestClock?.players?.[0]?.turnRemainingSec, 90, 'Đồng hồ lượt đồng bộ 90s');
+    assert.equal(latestClock?.players?.[0]?.turnRemainingSec, 180, 'Đồng hồ lượt đồng bộ 180s (3:00)');
     assert.equal(guestChat.length, 2, 'Chat trong trận đồng bộ đủ 2 tin nhắn');
     assert.equal(guestChat[0].isSelf, false);
     assert.equal(guestChat[1].isSelf, true);

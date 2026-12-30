@@ -21,7 +21,7 @@ export const DIVINE_CARDS = Object.freeze([
     atk: 4000,
     def: 4000,
     art: 'assets/cards/tan_vien_son_thanh.jpg',
-    text: 'Thần Minh (cần hiến tế 3 quái để Triệu hồi Thường; không bị Phép/Bẫy chọn mục tiêu hay phá hủy). Mỗi lượt 1 lần (Giai đoạn Chính): Hiến tế 2 quái khác phe mình để phá toàn bộ quái địch và gây 4000 sát thương; lượt đó lá này không tấn công.',
+    text: 'Thần Minh (cần hiến tế 3 quái để Triệu hồi Thường; không bị Phép/Bẫy chọn mục tiêu hay phá hủy). Mỗi lượt 1 lần (Giai đoạn Chính): Hiến tế 2 quái khác phe mình để phá toàn bộ quái địch; lượt đó lá này không tấn công.',
     effects: [{
       on: 'ignition',
       speed: 1,
@@ -29,7 +29,6 @@ export const DIVINE_CARDS = Object.freeze([
       cost: { tributeMonsters: 2, excludeSelf: true },
       do: [
         { op: 'destroy', scope: 'allOppMonsters' },
-        { op: 'damage', side: 'opp', amount: 4000 },
         { op: 'setFlag', scope: 'self', flag: 'cannotAttackThisTurn', value: true }
       ]
     }]
@@ -79,7 +78,7 @@ export const DIVINE_CARDS = Object.freeze([
     atk: 0,
     def: 0,
     art: 'assets/cards/chu_dong_tu_dao_hanh.jpg',
-    text: 'Thần Minh (cần hiến tế 3 quái để Triệu hồi Thường; không bị Phép/Bẫy chọn mục tiêu hay phá hủy). Khi triệu hồi, có thể trả LP đến còn 100 để tăng ATK/DEF bằng đúng lượng LP đã trả. Giai đoạn Chính: Trả 1000 LP để chọn phá 1 quái địch.',
+    text: 'Thần Minh (cần hiến tế 3 quái để Triệu hồi Thường; không bị Phép/Bẫy chọn mục tiêu hay phá hủy). Khi triệu hồi, có thể trả LP đến còn 100 để tăng ATK/DEF bằng đúng lượng LP đã trả. Mỗi lượt 1 lần (Giai đoạn Chính): Trả 1000 LP để chọn phá 1 quái địch.',
     effects: [
       {
         on: 'normalSummon',
@@ -91,6 +90,7 @@ export const DIVINE_CARDS = Object.freeze([
       {
         on: 'ignition',
         speed: 1,
+        oncePerTurn: true,
         cost: { lp: 1000 },
         target: { side: 'opp', zone: 'monster', count: 1 },
         do: [{ op: 'destroy' }]

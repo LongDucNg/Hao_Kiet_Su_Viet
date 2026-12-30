@@ -1,10 +1,12 @@
 // Thao tác hiệu ứng mở rộng (Thần Minh Battle City & cơ chế 4 archetype mới) — thuần Engine, không đụng DOM
 
 import { getCardDef } from '../data/cards.js';
-import { flipCoin, nextInt } from './rng.js';
+import { nextInt } from './rng.js';
 import { openDiceRollPending } from './dice_rules.js';
 import { PLAYER_COUNT, checkVictoryByLP, createCardInstance, findFieldCard, sendMonsterToGrave, sendSpellOrFieldToGrave } from './state.js';
 import { triggerCoffinSellers } from './board_hooks.js';
+import { isCardImmuneToSource, markMonsterSummonedThisTurn } from './card_mechanics.js';
+import { executeNewCardOp } from './card_ops_new.js';
 
 export function findAnyCardByUid(state, uid) {
   if (!state || !uid) return null;
@@ -21,9 +23,7 @@ export function findAnyCardByUid(state, uid) {
 }
 
 export function isImmuneToSpellTrap(targetCard, targetDef, sourceDef) {
-  if (!targetCard || !targetCard.faceUp || !targetDef || !sourceDef) return false;
-  if (sourceDef.kind !== 'spell' && sourceDef.kind !== 'trap') return false;
-  return Boolean(targetDef.divine);
+  return isCardImmuneToSource(targetCard, targetDef, sourceDef);
 }
 
 export function executeExtendedOp(state, link, op, events, helpers) {
@@ -86,6 +86,8 @@ export function executeExtendedOp(state, link, op, events, helpers) {
         spawned += 1;
         events.push({ type: 'MONSTER_SUMMONED', player: selfIdx, slot, cardUid: tok.uid, cardId: tok.id, method: 'SPECIAL', from: 'token', position: tok.position });
       }
+      if (spawned > 0) markMonsterSummonedThisTurn(state, selfIdx);
+      if (op.lockOtherSummons) (state.summonLockedThisTurn ||= {})[selfIdx] = true;
       if (op.lockNormalSummon) pl.normalSummonUsed = true;
       return true;
     }
@@ -107,67 +109,16 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       return true;
     }
     case 'crushCardVirus': {
-      const minAtk = op.minAtk ?? 1500;
+      const minAtk = op.minAtk ?? 1500, srcDef = getCardDef(link.cardId);
       const opp = state.players[oppIdx];
       for (let slot = 0; slot < opp.monsters.length; slot++) {
         const m = opp.monsters[slot];
         if (!m || !m.faceUp) continue;
         const mDef = getCardDef(m.id);
-        if (mDef?.divine || mDef?.immuneToOppEffectDestroy) continue;
+        if (isCardImmuneToSource(m, mDef, srcDef) || mDef?.immuneToOppEffectDestroy) continue;
         if (helpers.getEffectiveStats(state, m).atk >= minAtk) {
           const dead = sendMonsterToGrave(state, oppIdx, slot, events, 'EFFECT');
           if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
-        }
-      }
-      for (let i = opp.hand.length - 1; i >= 0; i--) {
-        const c = opp.hand[i];
-        const d = getCardDef(c.id);
-        if (d?.kind === 'monster' && !d.divine && (d.atk || 0) >= minAtk) {
-          opp.hand.splice(i, 1);
-          opp.grave.push(c);
-          events.push({ type: 'CARD_DISCARDED', player: oppIdx, cardUid: c.uid, cardId: c.id, reason: 'EFFECT' });
-          triggerCoffinSellers(state, c.owner, events, checkVictoryByLP);
-        }
-      }
-      return true;
-    }
-    case 'timeWizardCoin': {
-      const flip = flipCoin(state.rngState);
-      state.rngState = flip.rngState;
-      const won = flip.result === 1;
-      events.push({ type: 'COIN_FLIPPED', player: selfIdx, cardUid: link.cardUid, cardId: link.cardId, result: won ? 'HEADS' : 'TAILS' });
-      if (won) {
-        const opp = state.players[oppIdx];
-        for (let slot = 0; slot < opp.monsters.length; slot++) {
-          if (!opp.monsters[slot] || getCardDef(opp.monsters[slot].id)?.immuneToOppEffectDestroy) continue;
-          const dead = sendMonsterToGrave(state, oppIdx, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
-        }
-        // Tiến hóa Rồng Con trên sân thành Thiên Niên Long từ Extra Deck nếu có!
-        const self = state.players[selfIdx];
-        const babySlot = self.monsters.findIndex((m) => m && m.faceUp && m.id === 'rong_con');
-        const tdIdx = self.extra.findIndex((c) => c.id === 'thien_nien_long');
-        if (babySlot !== -1 && tdIdx !== -1) {
-          sendMonsterToGrave(state, selfIdx, babySlot, events, 'EFFECT');
-          const [td] = self.extra.splice(tdIdx, 1);
-          helpers.specialSummonCard(state, selfIdx, td, 'extra', 'ATK', events);
-        }
-      } else {
-        const self = state.players[selfIdx];
-        let totalAtk = 0;
-        for (let slot = 0; slot < self.monsters.length; slot++) {
-          const m = self.monsters[slot];
-          if (!m) continue;
-          if (m.faceUp) totalAtk += helpers.getEffectiveStats(state, m).atk;
-          const dead = sendMonsterToGrave(state, selfIdx, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
-        }
-        const selfDmg = Math.floor((totalAtk / 2) / 100) * 100;
-        if (selfDmg > 0) {
-          const before = self.lp;
-          self.lp = Math.max(0, before - selfDmg);
-          events.push({ type: 'LP_CHANGED', player: selfIdx, delta: -selfDmg, before, lp: self.lp, reason: 'EFFECT_DAMAGE' });
-          checkVictoryByLP(state, events);
         }
       }
       return true;
@@ -223,7 +174,7 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       Object.assign(card, {
         faceUp: true, position: op.position || 'DEF', summonTurn: state.turn, setTurn: null,
         attacked: false, cannotAttackThisTurn: false, cannotAttackForever: Boolean(op.cannotAttack),
-        isTrapMonster: true, trapMonsterStats: { atk: op.atk ?? 0, def: op.def ?? 3000 },
+        isTrapMonster: true, trapMonsterStats: { atk: op.atk ?? 0, def: op.def ?? 2000, level: op.level ?? 4 },
         equips: [], modifiers: []
       });
       pl.monsters[mSlot] = card;
@@ -275,6 +226,20 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       return true;
     }
     default:
-      return false;
+      return executeNewCardOp(state, link, op, events, {
+        is2v2: false, selfSide: selfIdx, oppSide: oppIdx, findFieldCard,
+        getStats: helpers.getEffectiveStats,
+        getOppMonsters: (s) => s.players[oppIdx].monsters,
+        destroyMonsterAt: (s, loc, evs, r) => sendMonsterToGrave(s, loc.playerIndex, loc.slot, evs, r),
+        applyDamage: (s, pIdx, amt, evs, r) => {
+          const pl = s.players[pIdx], before = pl.lp; pl.lp = Math.max(0, before - amt);
+          evs.push({ type: 'LP_CHANGED', player: pIdx, delta: -amt, before, lp: pl.lp, reason: r });
+          checkVictoryByLP(s, evs);
+        },
+        takeFromSelfGrave: (s, uid) => {
+          const gi = s.players[selfIdx].grave.findIndex((c) => c.uid === uid);
+          return gi === -1 ? null : s.players[selfIdx].grave.splice(gi, 1)[0];
+        }
+      });
   }
 }

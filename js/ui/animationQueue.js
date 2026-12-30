@@ -11,7 +11,8 @@ import {
   spawnAncientSwordVfx, spawnDeckSwitchVfx, spawnDongSonSummonRing, spawnDrawGlideVfx,
   spawnSetCardGlideVfx, spawnShatterToGraveVfx, spawnSummonZoomVfx
 } from './cinema_vfx.js';
-import { DICE_HOLD_MS, DICE_ROLL_MS, rollDice, stopActiveDiceUi } from './dice_roller.js';
+import { DICE_HOLD_MS, DICE_ROLL_MS, rollDice } from './dice_roller.js';
+import { COIN_FLIP_MS, COIN_HOLD_MS, flipCoinOverlay, stopAllChanceUi } from './coin_toss.js';
 import { isDivineFxCard, playDivineSummonFx, stopActiveDivineFx } from './divine_fx.js';
 import { stopActiveExodiaFx } from './exodia_fx.js';
 import { primePreAnimationVisuals, spawnStatFloatOnCard } from './anim_sync.js';
@@ -19,11 +20,7 @@ import { primePreAnimationVisuals, spawnStatFloatOnCard } from './anim_sync.js';
 export const ANIM_SPEEDS = Object.freeze([1, 2, 4]);
 export const nextAnimSpeed = (cur) => ANIM_SPEEDS[(ANIM_SPEEDS.indexOf(Number(cur)) + 1) % ANIM_SPEEDS.length] || 1;
 const SEAT_TAGS = Object.freeze(['1A', '2A', '1B', '2B']);
-
-const isReduced = (opt) => Boolean(opt)
-  || (typeof document !== 'undefined' && document.body?.classList.contains('reduce-motion'))
-  || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
+const isReduced = (opt) => Boolean(opt) || (typeof document !== 'undefined' && document.body?.classList.contains('reduce-motion')) || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const isFriendlySeat = (player, viewer, is2v2) => (typeof player === 'number' ? (is2v2 ? (player % 2) === (viewer % 2) : player === viewer) : false);
 const seatTag = (player, is2v2) => (is2v2 && typeof player === 'number' && SEAT_TAGS[player] ? SEAT_TAGS[player] : '');
 
@@ -87,6 +84,7 @@ export function classifyAnimationSteps(events, viewer = 0, { is2v2 = false } = {
     else if (ev.type === 'MONSTER_SUMMONED') {
       const isSet = ev.position === 'SET' || ev.faceUp === false;
       if (isSet) { steps.push({ kind: 'SET_CARD', cardUid: ev.cardUid || null, player: ev.player, team: ev.team, zone: 'monsters', slot: ev.slot }); continue; }
+      if (ev.from === 'token') { steps.push({ kind: 'TOKEN_SUMMON', cardUid: ev.cardUid, cardId: ev.cardId, player: ev.player, team: ev.team, zone: 'monsters', slot: ev.slot }); continue; }
       const def = getCardDef(ev.cardId), isDiv = isDivineFxCard(ev.cardId);
       const isBoss = !isDiv && Boolean(def && (def.level >= 7 || (def.sub || []).includes('fusion') || (def.sub || []).includes('ritual')));
       steps.push({ kind: isDiv ? 'DIVINE_SUMMON' : (isBoss ? 'BOSS_CUTIN' : 'SUMMON'), cardUid: ev.cardUid, cardId: ev.cardId, player: ev.player, team: ev.team, zone: 'monsters', slot: ev.slot, method: ev.method, seat: seatTag(ev.player, is2v2) });
@@ -100,7 +98,7 @@ export function classifyAnimationSteps(events, viewer = 0, { is2v2 = false } = {
         : { kind: 'CHAIN_LINK', cardUid: ev.cardUid, linkNumber: ev.linkNumber, cardId: ev.cardId });
     } else if (ev.type === 'DICE_ROLLED') steps.push({ kind: 'DICE', roll: ev.roll, player: ev.player, cardId: ev.cardId || null, delta: ev.delta ?? 0, perPip: ev.perPip ?? 100, sign: ev.sign ?? (ev.delta < 0 ? -1 : 1), seat: seatTag(ev.player, is2v2) });
     else if (ev.type === 'STAT_MODIFIED' && ev.cardUid && (ev.atk || ev.def)) steps.push({ kind: 'STAT_MOD', cardUid: ev.cardUid, cardId: ev.cardId || null, atk: ev.atk || 0, def: ev.def || 0, beforeAtk: ev.beforeAtk, beforeDef: ev.beforeDef, afterAtk: ev.afterAtk, afterDef: ev.afterDef });
-    else if (ev.type === 'COIN_FLIPPED') steps.push({ kind: 'COIN', result: ev.result, player: ev.player, cardId: ev.cardId || null });
+    else if (ev.type === 'COIN_FLIPPED') steps.push({ kind: 'COIN', result: ev.result, call: ev.call || 'HEADS', won: ev.won ?? (ev.result === 'HEADS'), player: ev.player, cardId: ev.cardId || null, seat: seatTag(ev.player, is2v2) });
     else if (ev.type === 'ATTACK_DECLARED') steps.push({ kind: 'ATTACK_TELEGRAPH', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, team: ev.team, direct: ev.targetUid === null, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
     else if (ev.type === 'BATTLE_RESOLVED') steps.push({ kind: 'ATTACK_IMPACT', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, outcome: ev.outcome, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
     else if (ev.type === 'LP_CHANGED' && typeof ev.player === 'number' && Number.isFinite(ev.delta) && ev.delta !== 0) {
@@ -146,7 +144,7 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
         break;
       }
       case 'DECK_SWITCH': {
-        const dur = scaleMs(740, 80);
+        const dur = scaleMs(1020, 110);
         pulseClass(getDeckEl(ui, step.active, viewer, is2v2), 'anim-deck-switch', dur);
         pulseClass(ui.playerCards?.[step.active], 'anim-deck-switch', dur);
         if (!fast && field) spawnDeckSwitchVfx(field, { seatLabel: step.seat, isAlly: step.isAlly, isViewer: step.isSelf }, dur);
@@ -202,7 +200,7 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
       case 'STAT_MOD':
         if (sync) sync.onStatApply(step, fast); else spawnStatFloatOnCard(findCardEl(ui, step.cardUid), step.atk, step.def, fast);
         break;
-      case 'COIN': await showOverlay(ui.phaseBannerOverlay, buildRibbonHtml(step.result === 'HEADS' ? tr('ĐỒNG XU: NGỬA!', 'COIN: HEADS!') : tr('ĐỒNG XU: ÚP!', 'COIN: TAILS!'), getCardDef(step.cardId)?.name || '', 'ribbon-team-ally'), scaleMs(900, 120)); break;
+      case 'COIN': await flipCoinOverlay({ cardId: step.cardId, rollerLabel: step.seat || (step.player === viewer ? tr('Bạn', 'You') : tr('Đối thủ', 'Opponent')), call: step.call, result: step.result, won: step.won, flipDurationMs: scaleMs(COIN_FLIP_MS, 200), holdDurationMs: scaleMs(COIN_HOLD_MS, 240), reducedMotion: fast, audioSettings: getAudioSettings?.() }); break;
       case 'ATTACK_TELEGRAPH': {
         const atkEl = locate(step.attackerUid, step.attackerLoc), tgtEl = step.direct ? (typeof step.targetPlayer === 'number' ? ui.playerCards?.[step.targetPlayer] : null) : locate(step.targetUid, step.targetLoc);
         pulseClass(atkEl, 'anim-phase-pulse', scaleMs(500, 80)); pulseClass(tgtEl, 'anim-phase-pulse', scaleMs(500, 80));
@@ -235,7 +233,7 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
     runGen += 1;
     if (cancelSleep) cancelSleep();
     activeSync?.restoreAll(); activeSync = null;
-    stopActiveDivineFx(); stopActiveExodiaFx(); stopActiveDiceUi();
+    stopActiveDivineFx(); stopActiveExodiaFx(); stopAllChanceUi();
     const ui = getUi?.(), field = ui?.fieldEl || ui?.selfMonsters?.closest?.('.duel-field');
     hideOverlays(ui); clearFieldVfx(field); clearCinemaVfx(field);
     busy = false; onLockChange(false);
@@ -278,15 +276,20 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
                 i += 1;
               }
               i -= 1; await sleep(scaleMs(500, 25));
+            } else if (steps[i].kind === 'TOKEN_SUMMON') {
+              let cnt = 0;
+              while (i < steps.length && steps[i].kind === 'TOKEN_SUMMON') {
+                const ts = steps[i], el = findCardEl(ui, ts.cardUid) || findSlotEl(ui, ts.player, ts.team, ts.zone, ts.slot, viewer, is2v2);
+                setTimeout(() => { pulseClass(el, 'anim-summon', scaleMs(420, 75)); if (!fast && field) spawnDongSonSummonRing(field, el, scaleMs(400, 65)); }, fast ? 0 : cnt * 50);
+                cnt += 1; i += 1;
+              }
+              i -= 1; await sleep(scaleMs(320 + Math.min(cnt, 4) * 45, 45));
             } else if (steps[i].kind === 'STAT_MOD') {
               while (i < steps.length && steps[i].kind === 'STAT_MOD') { await runStep(steps[i], ui, fast, steps[i + 1] || null, ghosts, scaleMs, sync); i += 1; }
               i -= 1; await sleep(scaleMs(620, 45));
             } else await runStep(steps[i], ui, fast, steps[i + 1] || null, ghosts, scaleMs, sync);
           }
-        } finally {
-          sync?.restoreAll(); if (activeSync === sync) activeSync = null;
-          ghosts.forEach((n) => n?.remove?.()); if (myGen === runGen) { busy = false; onLockChange(false); }
-        }
+        } finally { sync?.restoreAll(); if (activeSync === sync) activeSync = null; ghosts.forEach((n) => n?.remove?.()); if (myGen === runGen) { busy = false; onLockChange(false); } }
       }).catch(() => { sync?.restoreAll(); if (myGen === runGen) { busy = false; onLockChange(false); } });
       return queue;
     }

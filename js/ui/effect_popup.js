@@ -12,12 +12,20 @@ function getSpeedOfAction(def, effectIndex) {
   return def?.kind === 'spell' && (def.sub || []).includes('quick') ? 2 : 1;
 }
 
-export function describeChainPromptHeadline(viewState, viewer) {
+const SEAT_TAGS = Object.freeze(['1A', '2A', '1B', '2B']);
+function actorLabel(actor, viewer, is2v2 = false) {
+  if (actor === viewer) return tr('Bạn', 'You');
+  const tag = is2v2 && SEAT_TAGS[actor] ? ` (${SEAT_TAGS[actor]})` : '';
+  if (is2v2 && (actor % 2) === (viewer % 2)) return `${tr('Đồng đội', 'Your ally')}${tag}`;
+  return `${tr('Đối thủ', 'Your opponent')}${tag}`;
+}
+
+export function describeChainPromptHeadline(viewState, viewer, { is2v2 = false } = {}) {
   const ctx = viewState.pending?.context || {};
   const chain = viewState.chain || [];
   if (chain.length > 0) {
     const top = chain[chain.length - 1];
-    const who = top.player === viewer ? tr('Bạn', 'You') : tr('Đối thủ', 'Your opponent');
+    const who = actorLabel(top.player, viewer, is2v2);
     const cName = escapeHtml(safeCardName(top.cardId));
     return {
       headline: tr(
@@ -28,28 +36,22 @@ export function describeChainPromptHeadline(viewState, viewer) {
     };
   }
   if (ctx.event === 'SUMMON') {
-    const isOpp = ctx.summonPlayer !== viewer;
+    const who = actorLabel(ctx.summonPlayer, viewer, is2v2);
     return {
-      headline: isOpp
-        ? tr('Đối thủ vừa <span class="pop-hi">triệu hồi</span> tướng lên sân.', 'Your opponent succeeded in <span class="pop-hi">summoning</span> a monster.')
-        : tr('Bạn vừa <span class="pop-hi">triệu hồi</span> tướng lên sân.', 'You succeeded in <span class="pop-hi">summoning</span> a monster.'),
+      headline: tr(`${who} vừa <span class="pop-hi">triệu hồi</span> tướng lên sân.`, `${who} succeeded in <span class="pop-hi">summoning</span> a monster.`),
       question: tr('Kích hoạt hiệu ứng của một lá bài?', 'Activate the effect of a card?')
     };
   }
   if (ctx.event === 'ATTACK') {
-    const isOpp = ctx.attackerPlayer !== viewer;
+    const who = actorLabel(ctx.attackerPlayer, viewer, is2v2);
     if (ctx.direct) {
       return {
-        headline: isOpp
-          ? tr('Đối thủ tuyên bố <span class="pop-hi">tấn công trực tiếp</span>!', 'Your opponent declared a <span class="pop-hi">direct attack</span>!')
-          : tr('Bạn tuyên bố <span class="pop-hi">tấn công trực tiếp</span>!', 'You declared a <span class="pop-hi">direct attack</span>!'),
+        headline: tr(`${who} tuyên bố <span class="pop-hi">tấn công trực tiếp</span>!`, `${who} declared a <span class="pop-hi">direct attack</span>!`),
         question: tr('Kích hoạt hiệu ứng Phép / Bẫy / Kỹ năng?', 'Activate the effect of a card?')
       };
     }
     return {
-      headline: isOpp
-        ? tr('Đối thủ tuyên bố <span class="pop-hi">tấn công</span>!', 'Your opponent declared an <span class="pop-hi">attack</span>!')
-        : tr('Bạn tuyên bố <span class="pop-hi">tấn công</span>!', 'You declared an <span class="pop-hi">attack</span>!'),
+      headline: tr(`${who} tuyên bố <span class="pop-hi">tấn công</span>!`, `${who} declared an <span class="pop-hi">attack</span>!`),
       question: tr('Kích hoạt hiệu ứng phản công?', 'Activate the effect of a card?')
     };
   }
@@ -112,11 +114,12 @@ export function describeTriggerPromptHeadline(trigger) {
   };
 }
 
-function buildChainStripHtml(links) {
+function buildChainStripHtml(links, is2v2 = false) {
   if (!links || links.length === 0) return '';
-  const items = links.map((lk) =>
-    `<span class="pop-chain-chip${lk.negated ? ' negated' : ''}">#${lk.linkNumber} ${escapeHtml(safeCardName(lk.cardId))} <small>(${escapeHtml(playerName(lk.player))})</small></span>`
-  ).join('<span class="pop-chain-arrow" aria-hidden="true">→</span>');
+  const items = links.map((lk) => {
+    const who = is2v2 && SEAT_TAGS[lk.player] ? SEAT_TAGS[lk.player] : playerName(lk.player);
+    return `<span class="pop-chain-chip${lk.negated ? ' negated' : ''}">#${lk.linkNumber} ${escapeHtml(safeCardName(lk.cardId))} <small>(${escapeHtml(who)})</small></span>`;
+  }).join('<span class="pop-chain-arrow" aria-hidden="true">→</span>');
   return `<div class="pop-chain-strip" aria-label="${tr('Chuỗi hiện tại', 'Current Chain')}">${items}</div>`;
 }
 
@@ -184,9 +187,9 @@ export function renderTriggerEffectPopup(panel, trigger, acceptAct, declineAct, 
   panel.appendChild(box);
 }
 
-export function renderChainEffectPopup(panel, viewState, activateActs, passAct, viewer, findCardIdFn, handlers) {
+export function renderChainEffectPopup(panel, viewState, activateActs, passAct, viewer, findCardIdFn, handlers, { is2v2 = false } = {}) {
   const links = viewState.chain?.length > 0 ? viewState.chain : (viewState.resolvingChain || []);
-  const { headline, question } = describeChainPromptHeadline(viewState, viewer);
+  const { headline, question } = describeChainPromptHeadline(viewState, viewer, { is2v2 });
   const resolved = activateActs.map((act) => {
     const def = getCardDef(findCardIdFn(viewState, viewer, act.cardUid, handlers.searchCardMap));
     return { act, def, speed: getSpeedOfAction(def, act.effectIndex) };
@@ -196,7 +199,7 @@ export function renderChainEffectPopup(panel, viewState, activateActs, passAct, 
   box.className = 'effect-popup-frame';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', tr('Hỏi kích hoạt Phép, Bẫy hoặc kỹ năng', 'Activate Card Effect Prompt'));
-  box.innerHTML = `<div class="effect-popup-inner">${buildChainStripHtml(links)}<p class="pop-headline">${headline}</p><p class="pop-question">${escapeHtml(question)}</p></div>`;
+  box.innerHTML = `<div class="effect-popup-inner">${buildChainStripHtml(links, is2v2)}<p class="pop-headline">${headline}</p><p class="pop-question">${escapeHtml(question)}</p></div>`;
   const inner = box.querySelector('.effect-popup-inner');
 
   const renderConfirmStep = () => {

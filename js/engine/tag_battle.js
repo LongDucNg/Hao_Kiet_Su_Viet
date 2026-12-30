@@ -2,11 +2,12 @@
 
 import { getCardDef } from '../data/cards.js';
 import {
-  findTagFieldCard, getNextTagSeat, oppTeamOf, sendTagMonsterToGrave, teamOf
+  findTagFieldCard, getNextTagSeat, oppTeamOf, sendTagMonsterToGrave, sendTagSpellOrFieldToGrave, teamOf
 } from './tag_state.js';
 import { advanceTagDestinyBoardOnEndPhase } from './tag_hooks.js';
 import { applyTagDamage, drawTagCard, getTagEffectiveStats } from './tag_effects.js';
 import { collectTagEventTriggers } from './tag_special.js';
+import { canMonsterSurviveBattle, shouldKeepModifierAtEndPhase, tickSwordsOnEndPhase } from './card_mechanics.js';
 
 export function resolveTagBattleDamage(state, events, openTriggersFn) {
   const ctx = state.battleContext;
@@ -28,24 +29,18 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
 
   const defLoc = findTagFieldCard(state, ctx.targetUid);
   if (!defLoc || defLoc.zone !== 'monsters') { state.battleStep = null; return; }
-  const defender = defLoc.card, defCtrl = defender.controller ?? defender.owner, flipped = [];
-  if (!defender.faceUp) {
+  const defender = defLoc.card, defCtrl = defender.controller ?? defender.owner, flipped = [], wasFaceDown = !defender.faceUp;
+  if (wasFaceDown) {
     defender.faceUp = true;
     events.push({ type: 'MONSTER_FLIPPED', player: defCtrl, team: defLoc.teamIndex, slot: defLoc.slot, cardUid: defender.uid, cardId: defender.id, reason: 'BATTLE' });
     flipped.push({ cardUid: defender.uid, cardId: defender.id, owner: defCtrl });
   }
 
   const defSt = getTagEffectiveStats(state, defender), atkDef = getCardDef(attacker.id), defDef = getCardDef(defender.id);
-  if (atkDef?.archetype === 'ngu_hanh_than_tuong' && state.teams[atkLoc.teamIndex].field?.faceUp && state.teams[atkLoc.teamIndex].field.id === 'ngu_hanh_tran' && defender.position === 'ATK' && atkSt.atk < defSt.atk) {
+  if (atkDef?.archetype === 'ngu_hanh_than_tuong' && state.teams[atkLoc.teamIndex].field?.faceUp && state.teams[atkLoc.teamIndex].field.id === 'ngu_hanh_tran' && atkSt.atk < defSt.atk) {
     atkSt.atk += 500;
   }
-  const survive = (mon, mDef) => {
-    if (!mDef?.battleDestroyImmuneOpt) return false;
-    const k = `${mon.uid}:battleImmune`;
-    if ((state.usedEffectsThisTurn ||= []).includes(k)) return false;
-    state.usedEffectsThisTurn.push(k);
-    return true;
-  };
+  const survive = (mon, mDef) => canMonsterSurviveBattle(state, mon, mDef, 'tag', findTagFieldCard);
   const dmgTo = (seat, amt, r) => {
     if (amt > 0 && ctx.negateDamageTeam !== teamOf(seat) && ctx.negateDamageFor !== seat) applyTagDamage(state, seat, amt, events, r);
   };
@@ -86,6 +81,13 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
   }
 
   events.push({ type: 'BATTLE_RESOLVED', player: ctx.attackerPlayer, attackerUid: attacker.uid, targetUid: defender.uid, targetPlayer: defCtrl, outcome: 'RESOLVED' });
+  if (wasFaceDown && defDef?.faceDownAttackedBurn > 0 && state.winner === null) {
+    applyTagDamage(state, ctx.attackerPlayer, defDef.faceDownAttackedBurn, events, 'EFFECT_DAMAGE');
+  }
+  if (defDef?.bigShieldGardna && !defDead && defender.position === 'DEF' && findTagFieldCard(state, defender.uid) && state.winner === null) {
+    defender.position = 'ATK';
+    events.push({ type: 'POSITION_CHANGED', player: defCtrl, team: defLoc.teamIndex, slot: defLoc.slot, cardUid: defender.uid, cardId: defender.id, from: 'DEF', to: 'ATK' });
+  }
   state.battleStep = null;
   if (state.winner !== null) return;
 
@@ -128,15 +130,21 @@ export function finishTagContinuation(state, events, openTriggersFn) {
 }
 
 export function advanceTagTurn(state, events, openTriggersFn) {
+  const endingTeam = teamOf(state.active);
   for (let t = 0; t < state.teams.length; t++) {
     const b = state.teams[t];
     for (let i = 0; i < b.monsters.length; i++) {
       const m = b.monsters[i]; if (!m) continue;
       if (m.destroyAtEndPhase) { sendTagMonsterToGrave(state, t, i, events, 'EFFECT'); continue; }
-      m.modifiers = (m.modifiers || []).filter((x) => x.duration !== 'endOfTurn');
-      m.attacked = false; m.cannotAttackThisTurn = false;
+      m.modifiers = (m.modifiers || []).filter((x) => shouldKeepModifierAtEndPhase(x, endingTeam));
+      m.attacked = false; m.attackedTargetUids = []; m.cannotAttackThisTurn = false;
     }
   }
+  state.handLevelReduction = {};
+  state.soulExchangeTargets = [];
+  state.battlePhaseLockedThisTurn = false;
+  state.battlePhaseConductedThisTurn = false;
+  tickSwordsOnEndPhase(state, endingTeam, events, sendTagSpellOrFieldToGrave, true);
   state.zoneProtections = (state.zoneProtections || []).filter((p) => p.duration !== 'endOfTurn');
   for (const e of (state.tempBanished || []).splice(0)) {
     const pl = state.players[e.owner], ctrl = e.controller ?? e.owner, b = state.teams[teamOf(ctrl)];
@@ -151,6 +159,7 @@ export function advanceTagTurn(state, events, openTriggersFn) {
   advanceTagDestinyBoardOnEndPhase(state, state.active, events);
   if (state.winner !== null) return;
   state.usedEffectsThisTurn = [];
+  state.summonedMonsterThisTurn = {}; state.summonLockedThisTurn = {};
   const nextSeat = getNextTagSeat(state, state.active);
   state.turn += 1; state.active = nextSeat; state.phase = 'DP'; state.players[nextSeat].normalSummonUsed = false;
   events.push({ type: 'TURN_START', turn: state.turn, active: nextSeat });
