@@ -1,10 +1,23 @@
-// AI cho chế độ 2vs2 Tag Duel: chỉ đọc trạng thái đã che (maskTagStateForPlayer), hỗ trợ đủ 185 lá (Ignition, Contact Fusion, Ritual, Thần, Ngũ Linh)
+// Phase 11: AI 2vs2 Tag Duel phân tầng 4 độ khó (easy/medium/hard/challenge) + Lookahead công bằng trên trạng thái đã che
 
 import { getCardDef } from '../data/cards.js';
 import { normalizeDifficulty } from '../data/opponents.js';
-import { getTagEffectiveStats } from './../engine/tag_effects.js';
-import { getTagLegalActions } from './../engine/tag_actions.js';
-import { maskTagStateForPlayer, partnerOf, teamOf } from './../engine/tag_state.js';
+import { getRequiredTributesForState } from '../engine/card_mechanics.js';
+import { getTagEffectiveStats } from '../engine/tag_effects.js';
+import { dispatchTag, getTagLegalActions, validateTagAction } from '../engine/tag_actions.js';
+import { maskTagStateForPlayer, partnerOf, teamOf, teamSeats } from '../engine/tag_state.js';
+import { cloneState, createCardInstance } from '../engine/state.js';
+import { isWinconCard } from './memory.js';
+import { evaluateTagState, findTagLethalOrElimAction, getTagBoardSummary, scoreTagChainReaction } from './tag_eval.js';
+
+const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+const DRAW_FIRST = new Set(['chieu_hien_dai_si', 'hoi_the_lung_nhai', 'hieu_trieu_than_tuong', 'chieu_doi_do_thang_long']);
+const TAG_SEARCH_CFG = Object.freeze({
+  easy: { beam: 1, depth: 0, budget: 0, timeMs: 10 },
+  medium: { beam: 1, depth: 0, budget: 0, timeMs: 20 },
+  hard: { beam: 4, depth: 1, budget: 10, timeMs: 65 },
+  challenge: { beam: 6, depth: 2, budget: 26, timeMs: 170 }
+});
 
 export function shouldAiYieldToHumanTeammate(state, aiSeat) {
   if (!state?.pending || state.pending.type !== 'CHAIN_RESPONSE') return false;
@@ -22,89 +35,84 @@ function findCardForAction(masked, seat, action) {
 }
 
 function scoreTagAction(masked, seat, action, tier) {
-  const me = masked.players[seat];
-  const myT = teamOf(seat), oppT = 1 - myT;
-  const myB = masked.teams[myT], oppB = masked.teams[oppT];
-  const oppMaxAtk = Math.max(0, ...oppB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').map((m) => getTagEffectiveStats(masked, m).atk));
+  const isEasy = tier === 'easy', isHigh = tier === 'hard' || tier === 'challenge';
+  const me = masked.players[seat], info = getTagBoardSummary(masked, seat);
+  const { myT, oppT, myB, oppB, oppBestAtk } = info;
+  const hasDrawFirst = isHigh && masked.phase === 'M1' && (me.hand || []).some((c) => DRAW_FIRST.has(c.id) && !(masked.usedEffectsThisTurn || []).some((k) => k.startsWith(`${seat}:${c.id}:`)));
 
   switch (action.type) {
     case 'SURRENDER': return -99999;
-    case 'CANCEL_PENDING': return -500;
-    case 'SKIP_PENDING': return -50;
-    case 'SPECIAL_SUMMON_DIVINE': return 9500;
+    case 'CANCEL_PENDING': return -2400;
+    case 'SKIP_PENDING': return -120;
+    case 'SPECIAL_SUMMON_DIVINE': return 100000;
     case 'ROLL_DICE': return 100000;
     case 'FLIP_COIN': return action.call === 'TAILS' ? 99990 : 100000;
     case 'CONTACT_FUSION': {
       const ex = me.extra.find((e) => e.uid === action.fusionUid), d = ex ? getCardDef(ex.id) : null;
-      return 1250 + (d?.atk || 2200) * 0.25;
+      return 1320 + (d?.atk || 2200) * 0.25;
     }
     case 'SPECIAL_SUMMON_HAND': {
       const c = me.hand.find((h) => h.uid === action.cardUid), d = c ? getCardDef(c.id) : null;
-      return d?.id === 'cu_linh_hoa_nguc' ? 1120 : 1220 + (d?.atk || 2500) * 0.2;
+      return d?.id === 'cu_linh_hoa_nguc' ? (oppBestAtk >= 2500 ? 1320 : -360) : 1280 + (d?.atk || 2500) * 0.2;
     }
     case 'NORMAL_SUMMON': {
       const c = me.hand.find((h) => h.uid === action.cardUid), def = c ? getCardDef(c.id) : null;
-      if (def?.exodiaPiece && def.id !== 'ngu_linh_than_thu' && def.id !== 'ngu_linh_phuong_ta') return 120;
-      return 600 + (def?.atk || 1200) * 0.4 + ((def?.effects?.length || 0) > 0 ? 180 : 0);
+      if (!def) return 0;
+      if (def.exodiaPiece && def.id !== 'ngu_linh_than_thu' && def.id !== 'ngu_linh_phuong_ta') return -380;
+      if ((def.sub || []).includes('flip')) return isHigh ? -420 : 420;
+      const req = getRequiredTributesForState(masked, seat, def);
+      const drawPen = hasDrawFirst ? -320 : 0;
+      if (isHigh && req === 0 && oppBestAtk > (def.atk || 0) && (def.def || 0) >= (def.atk || 0) && !(def.effects || []).some((e) => e.on === 'normalSummon')) return -80 + drawPen;
+      return 660 + (def.atk || 1200) * 0.42 + ((def.effects || []).length > 0 ? 190 : 0) + (def.trapLock && info.oppSetST > 0 ? 420 : 0) + drawPen;
     }
     case 'NORMAL_SET': {
       const c = me.hand.find((h) => h.uid === action.cardUid), def = c ? getCardDef(c.id) : null;
-      if (def?.exodiaPiece && def.id !== 'ngu_linh_lan_ta' && def.id !== 'ngu_linh_long_huu') return 100;
-      const isFlip = (def?.sub || []).includes('flip');
-      return 420 + (def?.def || 1000) * 0.35 + (isFlip ? 280 : 0) + (oppMaxAtk > (def?.atk || 0) ? 200 : 0);
+      if (!def || getRequiredTributesForState(masked, seat, def) > 0) return -480;
+      if (def.exodiaPiece && def.id !== 'ngu_linh_lan_ta' && def.id !== 'ngu_linh_long_huu') return 100;
+      const isFlip = (def.sub || []).includes('flip'), needWall = oppBestAtk > (def.atk || 0) && (def.def || 0) >= 1500;
+      return (isFlip ? 920 : needWall ? 820 : 280) + (def.def || 1000) * 0.16 - (hasDrawFirst ? 280 : 0);
     }
     case 'FLIP_SUMMON': {
       const m = myB.monsters.find((x) => x?.uid === action.cardUid), d = m ? getCardDef(m.id) : null;
-      return 740 + ((d?.sub || []).includes('flip') ? 320 : 0);
+      if ((d?.sub || []).includes('flip')) return 1080;
+      return (d?.atk || 0) >= 1400 && (info.oppTotalMons === 0 || (d?.atk || 0) > Math.min(info.oppMinAtk, info.oppMinDef)) ? 540 : -240;
     }
     case 'SET_SPELL_TRAP': {
       const c = me.hand.find((h) => h.uid === action.cardUid), def = c ? getCardDef(c.id) : null;
-      return def?.kind === 'trap' ? 540 : (def?.sub || []).includes('quick') ? 460 : 120;
+      if (def?.id === 'dan_trau_co_lau') return 680;
+      return def?.kind === 'trap' ? (masked.phase === 'M2' ? 720 : 540) : (def?.sub || []).includes('quick') ? 460 : -620;
     }
     case 'ACTIVATE_EFFECT': {
-      const c = findCardForAction(masked, seat, action);
-      const def = c ? getCardDef(c.id) : null;
-      if (def?.id === 'binh_ngo_dai_cao') return 9800;
-      if (def?.id === 'cuong_phong_quet_trai') {
-        const oppStCount = oppB.spells.filter(Boolean).length + (oppB.field ? 1 : 0);
-        if (oppStCount >= 2) return 1480 + oppStCount * 200;
-        const myAtkSum = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked).reduce((s, m) => s + getTagEffectiveStats(masked, m).atk, 0);
-        const oppMinLp = Math.min(...[oppT, oppT + 2].filter((s) => masked.players[s] && !masked.players[s].eliminated).map((s) => masked.players[s].lp));
-        return (oppStCount >= 1 && masked.turn > 3 && oppB.monsters.every((m) => !m) && myAtkSum >= oppMinLp) ? 2100 : -780;
+      const c = findCardForAction(masked, seat, action), def = c ? getCardDef(c.id) : null;
+      if (!def) return 100;
+      if (def.id === 'binh_ngo_dai_cao') return 100000;
+      if (def.id === 'dan_trau_co_lau' && masked.pending?.type !== 'CHAIN_RESPONSE') return masked.active === seat ? -960 : 920;
+      const chainRes = scoreTagChainReaction(masked, seat, action, def, tier, info);
+      if (chainRes !== null) return chainRes;
+      if (DRAW_FIRST.has(def.id) && masked.phase === 'M1') return 1480;
+      if ((def.sub || []).includes('field') && myB.field?.faceUp && myB.field.id === def.id) return -920;
+      if (def.id === 'trong_tran' && myB.spells.some((s) => s?.faceUp && s.id === 'trong_tran')) return -450;
+      if (def.id === 'cuong_phong_quet_trai') {
+        const oppStCnt = oppB.spells.filter(Boolean).length + (oppB.field ? 1 : 0);
+        return oppStCnt >= 2 ? 1520 + oppStCnt * 200 : -720;
       }
-      if (def?.id === 'hac_phu_ky_si' && masked.pending?.type === 'CHAIN_RESPONSE') {
-        const top = masked.chain?.[masked.chain.length - 1];
-        return (top && teamOf(top.player) !== myT && getCardDef(top.cardId)?.kind === 'spell') ? 1520 : -980;
+      if (def.id === 'loi_dinh_dot_kich' && isHigh) {
+        const hardFoe = oppB.monsters.some((m) => m?.faceUp && ((m.position === 'ATK' && getTagEffectiveStats(masked, m).atk >= info.myBestAtk) || (m.position === 'DEF' && getTagEffectiveStats(masked, m).def >= info.myBestAtk)));
+        if (!hardFoe && info.oppTotalMons === 1 && info.myBestAtk >= 1600) return -480;
       }
-      if (def?.id === 'ky_tich_dung_hop' || def?.id === 'hoi_khi_dung_hop') return 1320;
-      if (def?.id === 'thien_kiem_phong_tran') return oppB.monsters.some(Boolean) ? 1280 : -320;
-      if (def?.id === 'phan_kich_than_toc') {
-        const oppAtkCount = oppB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').length;
-        return oppAtkCount >= 1 ? 1200 + oppAtkCount * 220 : -300;
+      if (def.id === 'hoi_sinh_hao_kiet' && isHigh) {
+        const bestG = Math.max(0, ...masked.players.flatMap((pl) => pl.grave || []).map((g) => getCardDef(g.id)?.atk || 0));
+        if (bestG <= 1500 && info.myMonCount >= 1 && info.oppBestAtk < info.myBestAtk) return -620;
       }
-      if (def?.id === 'dung_hop_hao_khi' || (def?.sub || []).includes('ritual')) return 1180;
-      if (def?.id === 'hoi_sinh_hao_kiet' || def?.id === 'cuop_trai') return 1020;
-      if (def?.id === 'ong_but_thoi_gian') return oppB.monsters.filter(Boolean).length >= myB.monsters.filter(Boolean).length ? 920 : 80;
-      if (def?.id === 'xuc_xac_may_man') {
-        if (masked.pending?.type === 'CHAIN_RESPONSE') return masked.pending.context?.event === 'ATTACK' ? 1480 : -260;
-        if (masked.turn <= 3 || masked.phase === 'M2') return -760;
-        const ready = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked);
-        return ready.length > 0 ? 1080 : -420;
-      }
-      if (def?.id === 'xuc_xac_doat_menh') {
-        if (masked.pending?.type === 'CHAIN_RESPONSE') return masked.pending.context?.event === 'ATTACK' ? 1560 : -280;
-        return (masked.phase === 'BP' && masked.turn > 3 && oppMaxAtk > 0) ? 1120 : -580;
-      }
+      if (def.id === 'ky_tich_dung_hop' || def.id === 'hoi_khi_dung_hop' || def.id === 'dung_hop_hao_khi' || (def.sub || []).includes('ritual')) return 1320;
+      if (def.id === 'thien_kiem_phong_tran') return info.oppTotalMons > 0 ? 1280 : -360;
+      if (def.id === 'xuc_xac_may_man') return (masked.turn <= 3 || masked.phase === 'M2' || info.myBestAtk === 0) ? -760 : 1080;
+      if (def.id === 'xuc_xac_doat_menh') return (masked.phase === 'BP' && masked.turn > 3 && oppBestAtk > 0) ? 1120 : -580;
       if (action.zone === 'monsters') return 940;
-      if (def?.kind === 'spell') return 780;
-      return tier === 'easy' ? 680 : 620;
+      return def.kind === 'spell' ? 820 : 580;
     }
-    case 'ACCEPT_TRIGGER': {
-      const trigId = masked.pending?.trigger?.cardId;
-      if (trigId === 'chu_dong_tu_dao_hanh') return me.lp >= 4000 ? 1100 : 120;
-      return 920;
-    }
-    case 'DECLINE_TRIGGER': return 220;
+    case 'ACCEPT_TRIGGER': return masked.pending?.trigger?.cardId === 'chu_dong_tu_dao_hanh' ? (me.lp >= 3600 ? 1100 : -200) : 960;
+    case 'DECLINE_TRIGGER': return 180;
     case 'DECLARE_ATTACK':
     case 'REPLAY_ATTACK': {
       const atkUid = action.attackerUid || masked.pending?.attackerUid;
@@ -112,82 +120,140 @@ function scoreTagAction(masked, seat, action, tier) {
       const aAtk = atkM ? getTagEffectiveStats(masked, atkM).atk : 1500;
       if (action.targetUid === null) {
         const tgtPl = masked.players[action.targetPlayer];
-        const finishBonus = tgtPl && aAtk >= tgtPl.lp ? 3000 : 0;
-        const lowLpBonus = tgtPl ? Math.max(0, (8000 - tgtPl.lp) * 0.2) : 0;
-        return 1400 + aAtk * 0.3 + finishBonus + lowLpBonus;
+        const finishBonus = tgtPl && aAtk >= tgtPl.lp ? 4500 : 0;
+        const lowLpBonus = tgtPl ? Math.max(0, (8000 - tgtPl.lp) * 0.25) : 0;
+        const scoutAdj = isHigh && info.oppSetST > 0 && myB.monsters.filter((m) => m?.faceUp && m.position === 'ATK' && !m.attacked).length > 1 ? -aAtk * 0.15 : aAtk * 0.3;
+        return 1450 + scoutAdj + finishBonus + lowLpBonus;
       }
       const defM = oppB.monsters.find((m) => m?.uid === action.targetUid);
-      if (!defM || defM.hidden || !defM.faceUp) return aAtk >= 1600 ? 780 : 350;
+      if (!defM || defM.hidden || !defM.faceUp) return aAtk >= 1500 ? 780 : -240;
       const dSt = getTagEffectiveStats(masked, defM);
-      if (defM.position === 'ATK') return aAtk > dSt.atk ? 1100 + (aAtk - dSt.atk) * 0.3 : (aAtk === dSt.atk ? 200 : -800);
-      return aAtk > dSt.def ? 920 : -600;
+      if (defM.position === 'ATK') return aAtk > dSt.atk ? 1220 + dSt.atk * 0.45 + (aAtk - dSt.atk) * 0.3 : (aAtk === dSt.atk ? (isWinconCard(atkM) ? -680 : 120) : -1400);
+      return aAtk > dSt.def ? 1020 + dSt.def * 0.35 : -900;
     }
-    case 'CANCEL_ATTACK': return 150;
     case 'CHANGE_PHASE': {
       if (action.phase === 'BP') {
-        const ready = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked);
-        return ready.length > 0 ? 340 : -200;
+        const ready = myB.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked && !m.cannotAttackThisTurn);
+        if (!ready.length) return -420;
+        const minFoe = Math.min(info.oppMinAtk, info.oppMinDef);
+        return (info.oppTotalMons === 0 || ready.some((m) => getTagEffectiveStats(masked, m).atk > minFoe || (info.oppSet > 0 && getTagEffectiveStats(masked, m).atk >= 1500))) ? 380 : -360;
       }
-      if (action.phase === 'M2') return 160;
-      return 80;
+      return action.phase === 'M2' ? 140 : 40;
     }
-    case 'PASS_CHAIN': return 300;
-    case 'SELECT_OPPONENT': {
-      const p = masked.players[action.targetPlayer];
-      return 1000 - (p?.lp || 8000) * 0.1;
-    }
-    case 'SELECT_POSITION': return action.position === 'ATK' ? 820 : action.position === 'DEF' ? 620 : 480;
+    case 'PASS_CHAIN': return 180;
+    case 'SELECT_OPPONENT': return 1200 - (masked.players[action.targetPlayer]?.lp || 8000) * 0.12;
+    case 'SELECT_POSITION': return action.position === 'ATK' ? 840 : 620;
     case 'SELECT_TARGET': {
       const oppHit = oppB.monsters.find((m) => m?.uid === action.targetUid) || oppB.spells.find((s) => s?.uid === action.targetUid) || (oppB.field?.uid === action.targetUid ? oppB.field : null);
-      if (oppHit) return 960 + (oppHit.faceUp ? getTagEffectiveStats(masked, oppHit).atk * 0.25 : 220);
-      return 740;
-    }
-    case 'SELECT_RITUAL_MONSTER': {
-      const c = (masked.pending?.candidates || []).find((x) => x.uid === action.monsterUid);
-      return c?.id === 'than_kim_quy_tran_quoc' ? 980 : 920;
-    }
-    case 'SELECT_COST_FIELD_GRAVE': {
-      const sHit = myB.spells.find((s) => s?.uid === action.targetUid);
-      if (sHit) return sHit.id === 'thien_kiem_phong_tran' ? -200 : 880;
-      const mHit = myB.monsters.find((m) => m?.uid === action.targetUid);
-      return mHit ? 500 - getTagEffectiveStats(masked, mHit).atk * 0.25 : 400;
+      if (oppHit) return 980 + (oppHit.faceUp ? getTagEffectiveStats(masked, oppHit).atk * 0.35 + (isWinconCard(oppHit) ? 280 : 0) : 220);
+      const myHit = myB.monsters.find((m) => m?.uid === action.targetUid);
+      return myHit ? (760 + getTagEffectiveStats(masked, myHit).atk * 0.28) : 680;
     }
     case 'SELECT_TRIBUTE':
     case 'SELECT_COST_TRIBUTE':
     case 'SELECT_RITUAL_TRIBUTE': {
       const m = myB.monsters.find((x) => x?.uid === (action.targetUid || action.tributeUid));
-      return 700 - (m ? getTagEffectiveStats(masked, m).atk * 0.2 : 0);
-    }
-    case 'SELECT_OPP_TRIBUTE': {
-      const m = oppB.monsters.find((x) => x?.uid === action.targetUid);
-      return 700 + (m && m.faceUp ? getTagEffectiveStats(masked, m).atk * 0.3 : 300);
+      const mateBossPen = m && m.controller === partnerOf(seat) && isWinconCard(m) ? 550 : 0;
+      return 740 - (m ? getTagEffectiveStats(masked, m).atk * 0.25 : 0) - mateBossPen;
     }
     case 'SELECT_COST_DISCARD':
     case 'SELECT_EFFECT_DISCARD':
     case 'DISCARD_HAND_LIMIT': {
       const c = me.hand.find((h) => h.uid === action.cardUid), d = c ? getCardDef(c.id) : null;
-      return d?.exodiaPiece ? -800 : 600 - (d?.atk || 1000) * 0.15;
-    }
-    case 'ORDER_TOP_DECK': {
-      const top = masked.pending?.topCards || [];
-      const s0 = getCardDef(top[0]?.id)?.exodiaPiece ? 1000 : (getCardDef(top[0]?.id)?.atk || 1200);
-      const s1 = getCardDef(top[1]?.id)?.exodiaPiece ? 1000 : (getCardDef(top[1]?.id)?.atk || 1200);
-      return (action.order === 'swap' ? s1 - s0 : s0 - s1) + 500;
+      return d?.exodiaPiece || d?.divine ? -900 : 620 - (d?.atk || 1000) * 0.18;
     }
     default: return 500;
   }
 }
 
+// Dựng bản sao mô phỏng 100% công bằng từ maskedTagState (chỉ thay lá ẩn bằng filler trung tính để chạy dispatchTag)
+function buildFairTagSim(masked) {
+  const sim = cloneState(masked);
+  let seq = 1;
+  const fill = (c, owner) => (c?.hidden ? Object.assign(createCardInstance('pham_ngu_lao', owner, c.uid || `tb_${seq++}`), { controller: owner, faceUp: false, position: c.position || 'DEF', setTurn: c.setTurn ?? 0 }) : c);
+  for (let s = 0; s < 4; s++) {
+    const pl = sim.players[s];
+    if (!pl) continue;
+    pl.deck = pl.deck.map((c) => fill(c, s));
+    pl.hand = pl.hand.map((c) => fill(c, s));
+    pl.extra = pl.extra.map((c) => fill(c, s));
+  }
+  for (let t = 0; t < 2; t++) {
+    sim.teams[t].monsters = sim.teams[t].monsters.map((m) => fill(m, t));
+    sim.teams[t].spells = sim.teams[t].spells.map((s) => fill(s, t));
+    if (sim.teams[t].field?.hidden) sim.teams[t].field = fill(sim.teams[t].field, t);
+  }
+  return sim;
+}
+
+function searchTagLookahead(simState, seat, depth, tier, tracker, cfg) {
+  let cur = simState;
+  for (let g = 0; g < 6 && cur.winner === null && cur.pending; g += 1) {
+    if (cur.pending.type === 'CHAIN_RESPONSE') {
+      const rt = cur.pending.respondingTeam;
+      const alive = teamSeats(rt).filter((s) => cur.players[s] && !cur.players[s].eliminated);
+      if (!alive.length) break;
+      try { cur = dispatchTag(cur, { type: 'PASS_CHAIN', player: alive[0] }).nextState; } catch { break; }
+    } else if (cur.pending.player !== seat) {
+      const legal = getTagLegalActions(cur, cur.pending.player).filter((a) => a.type !== 'SURRENDER');
+      if (!legal.length) break;
+      try { cur = dispatchTag(cur, legal[0]).nextState; } catch { break; }
+    } else break;
+  }
+  if (depth <= 0 || cur.winner !== null || (cur.pending?.player ?? cur.active) !== seat || tracker.nodes >= cfg.budget || (nowMs() - tracker.start) >= cfg.timeMs) {
+    return evaluateTagState(maskTagStateForPlayer(cur, seat), seat);
+  }
+  const legal = getTagLegalActions(cur, seat).filter((a) => a.type !== 'SURRENDER' && a.type !== 'CANCEL_PENDING');
+  if (!legal.length) return evaluateTagState(maskTagStateForPlayer(cur, seat), seat);
+  const m = maskTagStateForPlayer(cur, seat);
+  const ranked = legal.map((a) => ({ a, h: scoreTagAction(m, seat, a, tier) })).sort((x, y) => y.h - x.h).slice(0, 3);
+  let best = -Infinity;
+  for (const item of ranked) {
+    if (tracker.nodes >= cfg.budget || (nowMs() - tracker.start) >= cfg.timeMs) break;
+    tracker.nodes += 1;
+    try {
+      const nxt = dispatchTag(cur, item.a).nextState;
+      const val = searchTagLookahead(nxt, seat, cur.pending ? depth : depth - 1, tier, tracker, cfg);
+      if (val > best) best = val;
+    } catch { /* skip */ }
+  }
+  return best === -Infinity ? evaluateTagState(m, seat) : best;
+}
+
 export function chooseTagAiAction(fullOrMaskedState, aiSeat, difficulty = 'medium') {
   const masked = maskTagStateForPlayer(fullOrMaskedState, aiSeat);
-  const legal = getTagLegalActions(fullOrMaskedState, aiSeat);
-  if (legal.length === 0) return null;
-  const tier = normalizeDifficulty(difficulty);
+  const rawLegal = getTagLegalActions(fullOrMaskedState, aiSeat);
+  const legal = rawLegal.filter((a) => a.type !== 'SURRENDER');
+  const pool = legal.length > 1 ? legal.filter((a) => a.type !== 'CANCEL_PENDING') : legal;
+  if (!pool.length) return rawLegal[0] || null;
+  if (pool.length === 1) return pool[0];
 
-  let best = legal[0], bestScore = -Infinity;
-  for (const act of legal) {
-    const s = scoreTagAction(masked, aiSeat, act, tier);
-    if (s > bestScore) { bestScore = s; best = act; }
+  const tier = normalizeDifficulty(difficulty);
+  if (tier === 'hard' || tier === 'challenge') {
+    const lethal = findTagLethalOrElimAction(masked, pool, aiSeat);
+    if (lethal && validateTagAction(fullOrMaskedState, lethal).valid) return lethal;
   }
-  return best;
+
+  const scored = pool.map((a) => ({ a, h: scoreTagAction(masked, aiSeat, a, tier) })).sort((x, y) => y.h - x.h);
+  if (tier === 'easy' && scored.length > 1 && masked.pending?.type !== 'CHAIN_RESPONSE' && scored[0].h < 50000) {
+    const topPool = scored.slice(0, 4).filter((x) => x.h >= scored[0].h - 900);
+    if (topPool.length > 1) return topPool[(masked.turn + aiSeat + pool.length) % topPool.length].a;
+  }
+  const cfg = TAG_SEARCH_CFG[tier] || TAG_SEARCH_CFG.medium;
+  if (cfg.depth <= 0 || scored[0].h >= 50000 || masked.pending?.type === 'CHAIN_RESPONSE') return scored[0].a;
+
+  const simBase = buildFairTagSim(masked);
+  const tracker = { nodes: 0, start: nowMs() };
+  let bestAct = scored[0].a, bestVal = -Infinity;
+  for (const item of scored.slice(0, cfg.beam)) {
+    if (item.h <= -280 && scored[0].h >= 0) continue;
+    if (tracker.nodes >= cfg.budget || (nowMs() - tracker.start) >= cfg.timeMs) break;
+    tracker.nodes += 1;
+    try {
+      const nxt = dispatchTag(simBase, item.a).nextState;
+      const val = searchTagLookahead(nxt, aiSeat, cfg.depth - 1, tier, tracker, cfg) + item.h * 0.14;
+      if (val > bestVal) { bestVal = val; bestAct = item.a; }
+    } catch { /* skip */ }
+  }
+  return validateTagAction(fullOrMaskedState, bestAct).valid ? bestAct : scored[0].a;
 }

@@ -2,7 +2,7 @@
 
 import { getCardDef } from '../data/cards.js';
 import { getEffectiveStats } from '../engine/effects.js';
-import { detectPrimaryArchetype, getStaleOppTrapCount } from './memory.js';
+import { computeThreatScore, detectPrimaryArchetype, getStaleOppTrapCount } from './memory.js';
 
 const DRAW_SEARCH_FIRST_SPELLS = new Set([
   'chieu_hien_dai_si', 'hoi_the_lung_nhai', 'hieu_trieu_than_tuong', 'chieu_doi_do_thang_long'
@@ -34,7 +34,7 @@ export function getProSequencingBonus(masked, aiIndex, action, tier, memory, opp
     const c = action.zone === 'hand' ? me.hand.find((x) => x.uid === action.cardUid)
       : (me.monsters.find((m) => m?.uid === action.cardUid) || me.spells.find((s) => s?.uid === action.cardUid));
     const def = c ? getCardDef(c.id) : null;
-    if (def && DRAW_SEARCH_FIRST_SPELLS.has(def.id) && masked.phase === 'M1') bonus += isChal ? 480 : 180;
+    if (def && DRAW_SEARCH_FIRST_SPELLS.has(def.id) && masked.phase === 'M1') bonus += isChal ? 480 : 380;
     // Luật Pro #2: Phá Phép/Bẫy địch TRƯỚC khi Triệu hồi chủ lực hoặc vào Battle Phase!
     if (def && BACKROW_POP_CARDS.has(def.id) && (oppInfo.setBackrow > 0 || oppInfo.faceUpBackrow > 0)) {
       const stale = isChal ? getStaleOppTrapCount(memory, masked.turn) : 0;
@@ -47,11 +47,14 @@ export function getProSequencingBonus(masked, aiIndex, action, tier, memory, opp
       if (!hardToBeat && oppInfo.totalMons === 1 && opp.lp > myBest) bonus -= 480;
       else if (hardToBeat) bonus += 380;
     }
-    // Hồi Sinh Hào Kiệt: ưu tiên mạnh khi Mộ có quái ≥ 2000 ATK hoặc thiếu quái trên sân
+    // Hồi Sinh Hào Kiệt: bảo toàn tài nguyên comeback — chỉ dùng khi hồi sinh được quái mạnh (>=1700), mở lethal, hoặc đang thiếu lực lượng
     if (isChal && def?.id === 'hoi_sinh_hao_kiet') {
       const bestGrave = Math.max(0, ...[...me.grave, ...opp.grave].map((g) => getCardDef(g.id)?.atk || 0));
-      if (bestGrave >= 2300) bonus += 380;
-      else if (bestGrave <= 1500 && me.monsters.filter(Boolean).length >= 2) bonus -= 340;
+      const myAtkSum = me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').reduce((s, m) => s + getEffectiveStats(masked, m).atk, 0);
+      const unlocksLethal = oppInfo.totalMons === 0 && myAtkSum + bestGrave >= opp.lp;
+      if (unlocksLethal) bonus += 620;
+      else if (bestGrave >= 2200) bonus += 380;
+      else if (bestGrave <= 1500 && me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').length >= 1 && oppInfo.bestAtk < myAtkSum) bonus -= 1800;
     }
     // Kế Nghi Binh trong Chain: né Phản Kích Thần Tốc / Lôi Đình Đột Kích / Lưu Đày nhắm vào quái chủ lực mình!
     if (isChal && def?.id === 'ke_nghi_binh' && masked.pending?.type === 'CHAIN_RESPONSE') {
@@ -61,7 +64,7 @@ export function getProSequencingBonus(masked, aiIndex, action, tier, memory, opp
       }
     }
   } else if (hasDrawFirst && (action.type === 'NORMAL_SUMMON' || action.type === 'NORMAL_SET' || action.type === 'SET_SPELL_TRAP')) {
-    bonus -= isChal ? 380 : 120;
+    bonus -= isChal ? 380 : 300;
   }
 
   // Luật Pro #3: Giữ Bẫy & Phép Tức Thời thủ sang M2 (ẩn thông tin khi đánh BP, tránh lộ bài và giữ bài tay cho Phù Đổng / chi phí bỏ!)
@@ -76,12 +79,18 @@ export function getProSequencingBonus(masked, aiIndex, action, tier, memory, opp
     if (d?.kind === 'trap' || (d?.sub || []).includes('quick')) bonus += 240;
   }
 
-  // Luật Pro #4 (Chống overextend vào Mirror Force): Khi đã dẫn sân với ≥ 2 quái Công mà địch có Bẫy úp -> cân nhắc giữ thế thủ / không gọi thêm thừa
+  // Luật Pro #4 (Chống overextend theo rủi ro AOE thực tế): Khi đã áp đảo sân trống địch có bẫy úp mà chưa đủ lethal & không có khóa/phản bẫy
   if (isChal && (action.type === 'NORMAL_SUMMON' || action.type === 'SPECIAL_SUMMON_HAND') && oppInfo.setBackrow >= 1 && !me.monsters.some((m) => m?.faceUp && getCardDef(m.id)?.trapLock)) {
+    const hasCounterTrapSet = (me.spells || []).some((s) => s && !s.faceUp && (s.id === 'chan_dung_tien_quan' || s.id === 'thien_menh_chieu'));
+    const aoeSpent = (memory?.seenOppCounts?.phan_kich_than_toc || 0) >= 3;
     const myAtkMons = me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK');
     const myTotalAtk = myAtkMons.reduce((s, m) => s + getEffectiveStats(masked, m).atk, 0);
-    if (myAtkMons.length >= 2 && oppInfo.totalMons === 0 && myTotalAtk < opp.lp && myTotalAtk + 1800 < opp.lp) {
-      bonus -= 260; // Giữ quái follow-up trên tay phòng Phản Kích Thần Tốc!
+    const cDef = action.cardUid ? getCardDef(me.hand.find((h) => h.uid === action.cardUid)?.id) : null;
+    const hasOnSummon = (cDef?.effects || []).some((e) => e.on === 'normalSummon' || e.on === 'specialSummon');
+    const addAtk = cDef?.atk || 1800;
+    const wouldLethal = oppInfo.totalMons === 0 && (myTotalAtk + addAtk) >= opp.lp;
+    if (!hasCounterTrapSet && !aoeSpent && !wouldLethal && !hasOnSummon && !cDef?.trapLock && myAtkMons.length >= 2 && oppInfo.totalMons === 0) {
+      bonus -= (oppInfo.setBackrow >= 2 && myTotalAtk >= 3600) ? 2100 : 320;
     }
   }
 
@@ -90,26 +99,43 @@ export function getProSequencingBonus(masked, aiIndex, action, tier, memory, opp
   return bonus;
 }
 
-// Bộ giải ghép cặp chiến đấu tối ưu cho Battle Phase (tối đa 5v5, tìm phân công diệt nhiều đe dọa & sát thương nhất!)
-export function pickOptimalBattleBonus(masked, aiIndex, action) {
+function getDestroyBurn(attackerId, defCard) {
+  if (attackerId === 'quang_trung') return 200;
+  if (attackerId === 'hoa_than_tuong') return 300;
+  if (attackerId === 'hoa_duc_than_tuong') return defCard?.atk || 0;
+  return 0;
+}
+
+// Phase 4: Bộ giải ghép cặp & thứ tự tấn công tối ưu theo ngữ cảnh (battleDestroyImmuneOpt, burn, threat, scout vs threat-first!)
+export function pickOptimalBattleBonus(masked, aiIndex, action, memory = null) {
   if (action.type !== 'DECLARE_ATTACK' && action.type !== 'REPLAY_ATTACK') return 0;
   const me = masked.players[aiIndex], opp = masked.players[1 - aiIndex];
   const ready = (me.monsters || []).filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked && !m.cannotAttackThisTurn && !m.cannotAttackForever)
     .map((m) => ({ m, st: getEffectiveStats(masked, m) }));
   const foes = (opp.monsters || []).filter((m) => m && !m.hidden && m.faceUp)
-    .map((m) => ({ m, st: getEffectiveStats(masked, m), val: m.position === 'ATK' ? getEffectiveStats(masked, m).atk : getEffectiveStats(masked, m).def }));
-  if (ready.length < 2 || foes.length < 2 || (opp.monsters || []).some((m) => m && (m.hidden || !m.faceUp))) return 0;
+    .map((m) => {
+      const st = getEffectiveStats(masked, m), def = getCardDef(m.id);
+      return {
+        m, st, def, val: m.position === 'ATK' ? st.atk : st.def,
+        threat: computeThreatScore(masked, aiIndex, m, memory),
+        hitsNeeded: (def?.battleDestroyImmuneOpt && !m.battleImmuneUsedThisTurn) ? 2 : 1
+      };
+    });
+  if (ready.length < 2 || foes.length < 1) return 0;
 
-  // Tìm tổ hợp ghép cặp (attacker -> foe) tối đa hóa (số quái địch bị tiêu diệt * 1600 + tổng stat địch bị diệt + sát thương LP)
-  let bestTotal = -1, bestPairs = null;
-  const usedFoe = new Array(foes.length).fill(false);
+  const hasSetBackrow = (opp.spells || []).some((s) => s && (s.hidden || !s.faceUp));
+  const hasTrapLock = (me.monsters || []).some((m) => m?.faceUp && getCardDef(m.id)?.trapLock);
+  const hasHiddenFoe = (opp.monsters || []).some((m) => m && (m.hidden || !m.faceUp));
+  const remHits = foes.map((f) => f.hitsNeeded);
   const curPairs = [];
+  let bestTotal = -1, bestPairs = null;
+
   function dfs(idx, score, cleared) {
     if (idx === ready.length) {
       let tot = score;
-      if (cleared === foes.length) {
+      if (cleared === foes.length && !hasHiddenFoe) {
         for (let i = 0; i < ready.length; i += 1) {
-          if (!curPairs.some((p) => p.aIdx === i)) tot += ready[i].st.atk * 0.9;
+          if (!curPairs.some((p) => p.aIdx === i)) tot += ready[i].st.atk * 0.92;
         }
       }
       if (tot > bestTotal) { bestTotal = tot; bestPairs = curPairs.slice(); }
@@ -117,25 +143,38 @@ export function pickOptimalBattleBonus(masked, aiIndex, action) {
     }
     const r = ready[idx];
     for (let j = 0; j < foes.length; j += 1) {
-      if (usedFoe[j]) continue;
+      if (remHits[j] <= 0) continue;
       const f = foes[j];
       if (r.st.atk > f.val) {
-        const dmg = f.m.position === 'ATK' ? (r.st.atk - f.st.atk) : (r.st.piercing ? (r.st.atk - f.st.def) : 0);
-        usedFoe[j] = true;
-        curPairs.push({ aIdx: idx, fIdx: j });
-        dfs(idx + 1, score + 1600 + f.val * 0.8 + dmg * 0.75, cleared + 1);
+        const killsNow = remHits[j] === 1;
+        const battleDmg = f.m.position === 'ATK' ? (r.st.atk - f.st.atk) : (r.st.piercing ? (r.st.atk - f.st.def) : 0);
+        const burn = killsNow ? getDestroyBurn(r.m.id, f.def) : 0;
+        const killGain = killsNow ? (1600 + f.val * 0.72 + f.threat * 4.5 + burn * 1.1) : 420;
+        remHits[j] -= 1;
+        curPairs.push({ aIdx: idx, fIdx: j, killsNow });
+        dfs(idx + 1, score + killGain + battleDmg * 0.8, cleared + (killsNow ? 1 : 0));
         curPairs.pop();
-        usedFoe[j] = false;
+        remHits[j] += 1;
       }
     }
     dfs(idx + 1, score, cleared);
   }
   dfs(0, 0, 0);
   if (!bestPairs || !bestPairs.length) return 0;
-  // Ưu tiên đánh cặp có attacker nhỏ nhất trước (thăm dò bẫy & giữ quái mạnh cho mục tiêu lớn!)
-  bestPairs.sort((p1, p2) => ready[p1.aIdx].st.atk - ready[p2.aIdx].st.atk);
-  const chosen = bestPairs[0];
-  if (action.attackerUid === ready[chosen.aIdx].m.uid && action.targetUid === foes[chosen.fIdx].m.uid) return 480;
+
+  // Chọn bước ĐẦU TIÊN theo ngữ cảnh:
+  // 1) Nếu có quái cần phá khiên battleImmune trước (killsNow=false), ưu tiên đánh đòn phá khiên trước!
+  // 2) Nếu địch có bẫy úp & chưa khóa bẫy -> scout bằng attacker nhỏ nhất trước.
+  // 3) Nếu địch trống backrow -> ưu tiên diệt mục tiêu threat cao nhất trước (không cứng nhắc yếu->mạnh).
+  const shieldPop = bestPairs.find((p) => !p.killsNow);
+  let chosen = shieldPop || null;
+  if (!chosen) {
+    bestPairs.sort((p1, p2) => (hasSetBackrow && !hasTrapLock)
+      ? (ready[p1.aIdx].st.atk - ready[p2.aIdx].st.atk)
+      : (foes[p2.fIdx].threat - foes[p1.fIdx].threat) || (ready[p1.aIdx].st.atk - ready[p2.aIdx].st.atk));
+    chosen = bestPairs[0];
+  }
+  if (action.attackerUid === ready[chosen.aIdx].m.uid && action.targetUid === foes[chosen.fIdx].m.uid) return 520;
   return 0;
 }
 

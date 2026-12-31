@@ -41,6 +41,7 @@ import { registerUxEquipPopupTests } from './ux_equip_popup.test.js';
 import { registerTagSurrenderVoteTests } from './tag_surrender_vote.test.js';
 import { registerClockDiceScapegoatTests } from './clock_dice_scapegoat.test.js';
 import { registerActionPickerTests } from './action_picker.test.js';
+import { registerAiCompetitiveTests } from './ai_competitive.test.js';
 
 const tests = [];
 
@@ -107,6 +108,7 @@ registerUxEquipPopupTests(test, assert);
 registerTagSurrenderVoteTests(test, assert);
 registerClockDiceScapegoatTests(test, assert);
 registerActionPickerTests(test, assert);
+registerAiCompetitiveTests(test, assert);
 
 export async function runAllTests() {
   const results = [];

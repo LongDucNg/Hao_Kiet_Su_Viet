@@ -36,7 +36,7 @@ function scoreHandCard(card, me, protectWincon) {
   return subs.includes('quick') ? 375 : 320;
 }
 
-function scoreMonster(state, m, isOwn, oppBestAtk, skipExposure, protectWincon) {
+function scoreMonster(state, m, isOwn, oppBestAtk, skipExposure, protectWincon, oppPiercingAtk = 0) {
   if (!m) return 0;
   if (m.hidden || !m.faceUp) {
     if (!isOwn) return -UNKNOWN_FACEDOWN_MONSTER_THREAT;
@@ -44,7 +44,8 @@ function scoreMonster(state, m, isOwn, oppBestAtk, skipExposure, protectWincon) 
     const dStat = def?.def || 0;
     const flipBonus = (def?.sub || []).includes('flip') ? 560 : 0;
     const wallBonus = oppBestAtk > 0 && dStat >= oppBestAtk ? 220 : 0;
-    return 350 + dStat * 0.50 + flipBonus + wallBonus;
+    const piercePen = !skipExposure && oppPiercingAtk > dStat ? Math.min(480, (oppPiercingAtk - dStat) * 0.38) : 0;
+    return 350 + dStat * 0.50 + flipBonus + wallBonus - piercePen;
   }
   const stats = getEffectiveStats(state, m);
   const def = getCardDef(m.id);
@@ -120,7 +121,7 @@ export function evaluateState(maskedState, aiIndex, opts = {}) {
 
   // 2. Đánh giá sân quái & tương quan lực lượng (gồm cả quái thủ mặt ngửa của địch có thể xoay Công lượt sau!)
   let myBestAtk = 0, myTotalReadyAtk = 0, myAtkCount = 0, myMonCount = 0;
-  let oppBestAtk = 0, oppNextTurnThreatAtk = 0, oppVisibleTotalAtk = 0, oppMonsterCount = 0, oppSetBackrow = 0;
+  let oppBestAtk = 0, oppPiercingAtk = 0, oppNextTurnThreatAtk = 0, oppVisibleTotalAtk = 0, oppMonsterCount = 0, oppSetBackrow = 0;
   for (const m of opp.monsters || []) {
     if (!m) continue;
     oppMonsterCount += 1;
@@ -128,7 +129,10 @@ export function evaluateState(maskedState, aiIndex, opts = {}) {
       const st = getEffectiveStats(maskedState, m);
       oppNextTurnThreatAtk = Math.max(oppNextTurnThreatAtk, st.atk);
       oppVisibleTotalAtk += st.atk;
-      if (m.position === 'ATK') oppBestAtk = Math.max(oppBestAtk, st.atk);
+      if (m.position === 'ATK') {
+        oppBestAtk = Math.max(oppBestAtk, st.atk);
+        if (st.piercing) oppPiercingAtk = Math.max(oppPiercingAtk, st.atk);
+      }
     }
   }
   const oppThreat = oppBestAtk;
@@ -136,16 +140,18 @@ export function evaluateState(maskedState, aiIndex, opts = {}) {
   const myHasBattleTrap = (me.spells || []).some((s) => s && !s.faceUp && ['phan_kich_than_toc', 'luu_day_ngoai_xam', 'phuc_kich_chi_lang', 'ke_nghi_binh', 'vuon_khong_nha_trong', 'hao_sau_thanh_cao', 'non_la_an_than'].includes(s.id));
 
   const myFaceUpIds = new Set();
-  let hasTrapLock = false, minExposedGap = Infinity;
+  let hasTrapLock = false, minExposedGap = Infinity, vulnerableAtkCount = 0;
   for (const m of me.monsters || []) {
     if (!m) continue;
     myMonCount += 1;
-    score += scoreMonster(maskedState, m, true, oppThreat, skipExposure, protectWincon);
+    score += scoreMonster(maskedState, m, true, oppThreat, skipExposure, protectWincon, oppPiercingAtk);
     if (m.faceUp) {
       myFaceUpIds.add(m.id);
-      if (getCardDef(m.id)?.trapLock) hasTrapLock = true;
+      const mDef = getCardDef(m.id);
+      if (mDef?.trapLock) hasTrapLock = true;
       if (m.position === 'ATK') {
         myAtkCount += 1;
+        if (!mDef?.immuneToOppEffectDestroy && !mDef?.divine) vulnerableAtkCount += 1;
         const atk = getEffectiveStats(maskedState, m).atk;
         myBestAtk = Math.max(myBestAtk, atk);
         if (oppThreat > atk) minExposedGap = Math.min(minExposedGap, oppThreat - atk);
@@ -168,8 +174,11 @@ export function evaluateState(maskedState, aiIndex, opts = {}) {
   }
   if (myBestAtk > oppBestAtk && myBestAtk > 0) score += (myBestAtk >= 2300 ? 560 : 340);
   else if (oppBestAtk > myBestAtk && oppBestAtk > 0) score -= (oppBestAtk >= 2300 ? 520 : 290);
-  if (oppSetBackrow > 0 && !hasTrapLock && myAtkCount >= 3 && myTotalReadyAtk < opp.lp) {
-    score -= (myAtkCount - 2) * 185;
+  if (oppSetBackrow > 0 && !hasTrapLock && vulnerableAtkCount >= 3 && myTotalReadyAtk < opp.lp) {
+    const hasCounterProtect = (me.spells || []).some((s) => s && !s.faceUp && (s.id === 'chan_dung_tien_quan' || s.id === 'thien_menh_chieu'));
+    const emptyOppMult = oppMonsterCount === 0 && oppSetBackrow >= 2 ? 2.6 : 1;
+    const aoeProb = Math.min(0.9, (opts.aoeRiskScale ?? 1) * (oppSetBackrow >= 2 ? 0.68 : 0.28) * (hasCounterProtect ? 0.35 : 1));
+    score -= Math.round((vulnerableAtkCount - 2) * 850 * aoeProb * emptyOppMult);
   }
   // Phạt nhẹ khi tay bị kẹt nhiều quái Hiến tế Lv5+ trên bàn trống
   if (myMonCount === 0) {
@@ -177,9 +186,10 @@ export function evaluateState(maskedState, aiIndex, opts = {}) {
     if (deadTribs >= 2) score -= (deadTribs - 1) * 170;
   }
 
-  // 4. Trừng phạt đối thủ cạn tài nguyên & giữ bài dự phòng follow-up (không đếm trùng thẻ bài gây phạt Dung hợp/Hiến tế!)
+  // 4. Trừng phạt đối thủ cạn tài nguyên & giữ bài dự phòng follow-up (bài Bẫy/Phép Tức Thời đã úp vẫn là tài nguyên phòng thủ sống!)
+  const liveBackrowRes = (me.spells || []).filter((s) => s && !s.faceUp && (getCardDef(s.id)?.kind === 'trap' || (getCardDef(s.id)?.sub || []).includes('quick'))).length;
   if (punishMistakes && opp.hand.length <= 1) score += (2 - opp.hand.length) * 230;
-  if (me.hand.length === 0 && opp.lp > 2400 && myMonCount <= 1) score -= 220;
+  if (me.hand.length + liveBackrowRes === 0 && opp.lp > 2400 && myMonCount <= 1) score -= 220;
 
   // 5. Tiến độ Wincon & Synergy Archetype
   const trinityOnField = DIVINE_TRINITY_IDS.filter((id) => myFaceUpIds.has(id)).length;

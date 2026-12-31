@@ -1,9 +1,9 @@
 // Bộ tìm kiếm 2 giai đoạn: Stage 1 Beam + Transposition Cache -> Stage 2 PIMC 3 thế giới & Phản công đối thủ thật
 
-import { getCardDef } from '../data/cards.js';
 import { maskStateForPlayer } from '../engine/state.js';
 import { dispatch, getLegalActions } from '../engine/actions.js';
 import { evaluateState } from './evaluate.js';
+import { computeBeliefWeights } from './memory.js';
 import { heuristicScoreAction, scoreAttackTactic } from './tactics.js';
 import { buildBeliefSimState } from './belief.js';
 
@@ -23,16 +23,10 @@ function stateKey(st, aiIndex, depth) {
 function pickGreedyAction(simState, actor, tier, memory, allowTraps = true) {
   const acts = filterProductiveActions(getLegalActions(simState, actor));
   if (!acts.length) return null;
-  if (!allowTraps && simState.pending?.type === 'CHAIN_RESPONSE') {
-    const pass = acts.find((a) => a.type === 'PASS_CHAIN');
-    if (pass) return pass;
-  }
+  if (!allowTraps && simState.pending?.type === 'CHAIN_RESPONSE') { const p = acts.find((a) => a.type === 'PASS_CHAIN'); if (p) return p; }
   const mask = maskStateForPlayer(simState, actor);
   let best = acts[0], bestH = -Infinity;
-  for (const a of acts) {
-    const h = heuristicScoreAction(mask, actor, a, tier, memory);
-    if (h > bestH) { bestH = h; best = a; }
-  }
+  for (const a of acts) { const h = heuristicScoreAction(mask, actor, a, tier, memory); if (h > bestH) { bestH = h; best = a; } }
   return best;
 }
 
@@ -50,15 +44,12 @@ function settleOpponentPending(simState, aiIndex, oppReacts = false) {
   return cur;
 }
 
-// Hoàn tất nốt các pending (SELECT_TARGET/POSITION/CHAIN_RESPONSE) để Chuỗi thực sự phân giải trước khi chấm điểm!
 function settleAllPending(simState, aiIndex, tier, ctx, oppReacts = false) {
   let cur = simState;
   for (let g = 0; g < 10 && cur.winner === null && cur.pending; g += 1) {
     cur = settleOpponentPending(cur, aiIndex, oppReacts);
     if (!cur.pending || cur.winner !== null || cur.pending.player !== aiIndex) break;
-    const act = cur.pending.type === 'CHAIN_RESPONSE'
-      ? { type: 'PASS_CHAIN', player: aiIndex }
-      : pickGreedyAction(cur, aiIndex, tier, ctx.memory, true);
+    const act = cur.pending.type === 'CHAIN_RESPONSE' ? { type: 'PASS_CHAIN', player: aiIndex } : pickGreedyAction(cur, aiIndex, tier, ctx.memory, true);
     if (!act) break;
     try { cur = dispatch(cur, act).nextState; } catch { break; }
   }
@@ -98,11 +89,12 @@ function simulateBattleAndMp2(simState, aiIndex, tier, ctx, oppReacts = false) {
       try { cur = dispatch(cur, m2).nextState; } catch { /* noop */ }
       for (let k = 0; k < 3 && cur.winner === null && cur.active === aiIndex && !cur.pending && cur.phase === 'M2'; k += 1) {
         const mask = maskStateForPlayer(cur, aiIndex);
-        const m2Acts = getLegalActions(cur, aiIndex).filter((a) => a.type === 'SET_SPELL_TRAP' || a.type === 'CHANGE_POSITION');
+        const allowM2Sum = !cur.players[aiIndex].normalSummonUsed && cur.players[aiIndex].monsters.filter(Boolean).length <= 1;
+        const m2Acts = getLegalActions(cur, aiIndex).filter((a) => a.type === 'SET_SPELL_TRAP' || a.type === 'CHANGE_POSITION' || (allowM2Sum && (a.type === 'NORMAL_SUMMON' || a.type === 'NORMAL_SET')));
         let bestM2 = null, bestH = 120;
         for (const a of m2Acts) { const h = heuristicScoreAction(mask, aiIndex, a, tier, ctx.memory); if (h > bestH) { bestH = h; bestM2 = a; } }
         if (!bestM2) break;
-        try { cur = dispatch(cur, bestM2).nextState; } catch { break; }
+        try { cur = dispatch(cur, bestM2).nextState; if (cur.pending) cur = settleAllPending(cur, aiIndex, tier, ctx, oppReacts); } catch { break; }
       }
     }
   }
@@ -233,11 +225,18 @@ function replayLineInWorld(worldState, firstAction, followSeq, aiIndex, tier, ct
   }
   if (cur.winner === aiIndex) return 100000;
   if (cur.winner === 1 - aiIndex) return -100000;
-  if (ctx.cfg.oppReply && ctx.rootActive === aiIndex && !cur.pending) return searchComp + simulateOpponentCrackback(cur, aiIndex, tier, ctx);
-  return searchComp + evaluateState(maskStateForPlayer(cur, aiIndex), aiIndex, {
+  const baseEval = evaluateState(maskStateForPlayer(cur, aiIndex), aiIndex, {
     oppDrawComp: ctx.rootActive === aiIndex && cur.turn > ctx.rootTurn,
     style: ctx.style, protectWincon: ctx.cfg.protectWincon, punishMistakes: ctx.cfg.punishMistakes
   });
+  if (ctx.cfg.oppReply && ctx.rootActive === aiIndex && !cur.pending) {
+    const oppHasVisibleThreat = (cur.players[1 - aiIndex].monsters || []).some((m) => m && !m.hidden && m.faceUp && !m.uid.startsWith('bel_'));
+    if (oppHasVisibleThreat) {
+      const cb = simulateOpponentCrackback(cur, aiIndex, tier, ctx);
+      return searchComp + Math.round(baseEval * 0.45 + cb * 0.55);
+    }
+  }
+  return searchComp + baseEval;
 }
 
 export function runBeliefBeamSearch(maskedState, scoredBeam, aiIndex, tier, cfg, ctx) {
@@ -267,21 +266,19 @@ export function runBeliefBeamSearch(maskedState, scoredBeam, aiIndex, tier, cfg,
   stage1.sort((a, b) => b.fastScore - a.fastScore);
   if (!cfg.oppReply && cfg.worlds <= 1) return stage1[0].item.action;
 
-  const opp = maskedState.players[1 - aiIndex];
-  const hasHiddenBackrow = (opp.spells || []).some((s) => s?.hidden);
-  const hasBackrowPop = maskedState.phase === 'M1' && scoredBeam.some((x) => x.action.type === 'ACTIVATE_EFFECT' && ['tap_kich_dem', 'hoa_cong_pha_trai', 'than_phu_cong_kich', 'co_quan_xz', 'co_quan_xyz', 'le_thanh_tong'].includes(maskedState.players[aiIndex].hand.find((h) => h.uid === x.action.cardUid)?.id || maskedState.players[aiIndex].monsters.find((m) => m?.uid === x.action.cardUid)?.id));
-  const useMultiWorld = !isSimple && cfg.worlds > 1 && hasHiddenBackrow && (maskedState.phase === 'BP' || hasBackrowPop);
-  const wCount = useMultiWorld ? cfg.worlds : 1;
+  const opp = maskedState.players[1 - aiIndex], hiddenBackrowCnt = (opp.spells || []).filter((s) => s?.hidden).length;
+  const hasBackrowPop = maskedState.phase === 'M1' && scoredBeam.some((x) => x.action.type === 'ACTIVATE_EFFECT' && ['tap_kich_dem', 'hoa_cong_pha_trai', 'than_phu_cong_kich', 'co_quan_xz', 'co_quan_xyz', 'le_thanh_tong', 'cuong_phong_quet_trai'].includes(maskedState.players[aiIndex].hand.find((h) => h.uid === x.action.cardUid)?.id || maskedState.players[aiIndex].monsters.find((m) => m?.uid === x.action.cardUid)?.id));
+  const myAtkCnt = (maskedState.players[aiIndex].monsters || []).filter((m) => m && m.faceUp && m.position === 'ATK').length;
+  const overextRiskM1 = maskedState.phase === 'M1' && hiddenBackrowCnt >= 2 && myAtkCnt >= 2;
+  const wCount = (!isSimple && cfg.worlds > 1 && hiddenBackrowCnt > 0 && (maskedState.phase === 'BP' || hasBackrowPop || overextRiskM1)) ? cfg.worlds : 1;
   const worlds = [world0];
   for (let w = 1; w < wCount; w += 1) worlds.push(buildBeliefSimState(maskedState, aiIndex, ctx.memory, w));
-
-  // Chỉ chạy PIMC đa thế giới khi vào BP / có lá phá hàng sau VÀ có ≥2 nước gần điểm nhau -> giữ trọn 0-2:0 trên World 0 đồng thời thăm dò bẫy chuẩn xác!
-  const bestFast = stage1[0].fastScore;
-  const finalists = stage1.slice(0, isSimple ? 2 : 5).filter((f, idx) => idx === 0 || (bestFast - f.fastScore) <= 320);
-  if (finalists.length <= 1 || wCount <= 1) return stage1[0].item.action;
-
+  const oppHasFaceUpMon = (opp.monsters || []).some((m) => m && !m.hidden && m.faceUp);
+  const bestFast = stage1[0].fastScore, spread = overextRiskM1 ? 2600 : (cfg.oppReply && oppHasFaceUpMon ? 1150 : (cfg.oppReply ? 520 : 380));
+  const finalists = stage1.slice(0, isSimple ? 2 : 5).filter((f, idx) => idx === 0 || (bestFast - f.fastScore) <= spread || (overextRiskM1 && f.item.action.type === 'CHANGE_PHASE' && f.item.action.phase === 'BP'));
+  if (finalists.length <= 1 || (wCount <= 1 && !cfg.oppReply)) return stage1[0].item.action;
   let bestAction = finalists[0].item.action, bestTotal = -Infinity;
-  const weights = wCount === 3 ? [0.88, 0.08, 0.04] : (wCount === 2 ? [0.90, 0.10] : [1]);
+  const weights = computeBeliefWeights(maskedState, aiIndex, ctx.memory, wCount);
   for (const f of finalists) {
     if ((nowMs() - tracker.startMs) >= ctx.timeLimitMs) break;
     let agg = 0, usedW = 0;

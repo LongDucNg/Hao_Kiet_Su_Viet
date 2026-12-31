@@ -1,7 +1,9 @@
 // Bộ nhớ công khai BO3, phân tích mối đe dọa (threatScore), nhận diện archetype đối thủ & tính toán Lethal nhiều đòn
 
 import { DIVINE_TRINITY_IDS, getCardDef } from '../data/cards.js';
+import { getMaxCopiesForCard } from '../engine/deck_tools.js';
 import { getEffectiveStats } from '../engine/effects.js';
+export { estimateGuaranteedBoardLethal, findLethalAction } from './lethal.js';
 
 const ARCHETYPE_STYLES = Object.freeze({
   tay_son: 'aggro', dong_a: 'aggro', tran_hung_dao_fleet: 'aggro', can_vuong_nghia_si: 'aggro', long_co: 'aggro', hao_han: 'aggro',
@@ -34,6 +36,9 @@ export function createAiMemory() {
     inferredOppArchetype: null,
     seenBattleTrapCount: 0,
     seenCounterTrapCount: 0,
+    oppPassedBattleTraps: 0,
+    oppEarlyTrapTriggers: 0,
+    oppHeldTrapTriggers: 0,
     oppSetSinceTurn: {},
     optUsedTurn: {},
     oppSignals: { backrowPlays: 0, specialSummons: 0, fieldPlays: 0, graveRevives: 0, highAtkSummons: 0, trapTriggers: 0, flipPlays: 0 }
@@ -96,7 +101,12 @@ export function observePublicState(memory, maskedState, aiIndex, publicEvents = 
       if (ev.type === 'CARD_ACTIVATED' && ev.cardId) {
         recordSeenOppCard(memory, ev.cardId, ev.cardUid);
         const d = getCardDef(ev.cardId);
-        if (d?.kind === 'trap') memory.oppSignals.trapTriggers += 1;
+        if (d?.kind === 'trap') {
+          memory.oppSignals.trapTriggers += 1;
+          const setAge = ev.slot !== undefined && memory.oppSetSinceTurn[ev.slot] !== undefined ? (turn - Number(memory.oppSetSinceTurn[ev.slot])) : 1;
+          if (setAge <= 1) memory.oppEarlyTrapTriggers = (memory.oppEarlyTrapTriggers || 0) + 1;
+          else memory.oppHeldTrapTriggers = (memory.oppHeldTrapTriggers || 0) + 1;
+        }
         if ((d?.sub || []).includes('field')) memory.oppSignals.fieldPlays += 1;
         if ((d?.effects || []).some((e) => (e.do || []).some((op) => (op.op === 'specialSummon' && op.from === 'grave') || op.op === 'stealGraveMonster'))) {
           memory.oppSignals.graveRevives += 1;
@@ -109,8 +119,47 @@ export function observePublicState(memory, maskedState, aiIndex, publicEvents = 
         if ((d?.atk || 0) >= 2200) memory.oppSignals.highAtkSummons += 1;
       }
     }
+    // Bằng chứng Bayes công khai: địch có Bẫy úp từ lượt trước nhưng để lọt đòn đánh lớn (không lật Bẫy chiến đấu)
+    if (ev.type === 'BATTLE_RESOLVED' && ev.player === aiIndex && (ev.direct || (ev.damage || 0) >= 1500)) {
+      const hasReadySet = Object.values(memory.oppSetSinceTurn || {}).some((st) => turn - Number(st || turn) >= 1);
+      if (hasReadySet) memory.oppPassedBattleTraps = (memory.oppPassedBattleTraps || 0) + 1;
+    }
   }
   return memory;
+}
+
+const BACKROW_HEAVY_ARCHETYPES = new Set(['co_loa', 'thang_long', 'am_ty', 'dai_viet_recon', 'can_vuong_nghia_si', 'thang_long_van_hien']);
+
+export function getPublicOppSeenCount(maskedState, aiIndex, memory, cardId) {
+  const opp = maskedState?.players?.[1 - aiIndex];
+  let live = 0;
+  if (opp) {
+    for (const c of [...(opp.grave || []), ...(opp.banished || []), ...(opp.monsters || []), ...(opp.spells || []), opp.field]) {
+      if (c && !c.hidden && c.id === cardId) live += 1;
+    }
+  }
+  return Math.max(live, memory?.seenOppCounts?.[cardId] || 0);
+}
+
+export function computeBeliefWeights(maskedState, aiIndex, memory, worldCount = 3) {
+  if (worldCount <= 1) return [1];
+  const opp = maskedState?.players?.[1 - aiIndex];
+  const setCount = (opp?.spells || []).filter((s) => s && (s.hidden || !s.faceUp)).length;
+  if (setCount === 0) return worldCount === 2 ? [1, 0] : [1, 0, 0];
+
+  const mfSeen = getPublicOppSeenCount(maskedState, aiIndex, memory, 'phan_kich_than_toc');
+  const mfLeft = Math.max(0, getMaxCopiesForCard('phan_kich_than_toc') - mfSeen);
+  const archBoost = BACKROW_HEAVY_ARCHETYPES.has(memory?.inferredOppArchetype) ? 1.25 : 1;
+  const passDecay = Math.pow(0.55, Math.min(3, memory?.oppPassedBattleTraps || 0));
+  const trapStyleBoost = (memory?.oppSignals?.trapTriggers || 0) >= 2 ? 1.18 : 1;
+
+  const baseAoe = (setCount >= 2 ? 0.24 : 0.11) * (mfLeft / 3) * archBoost * passDecay * trapStyleBoost;
+  const baseSingle = (setCount >= 2 ? 0.30 : 0.18) * archBoost * passDecay * trapStyleBoost;
+  const wAoe = worldCount >= 3 ? Math.min(0.42, Math.max(0, baseAoe)) : 0;
+  const wSingle = Math.min(0.45, Math.max(0.04, baseSingle));
+  const wSafe = Math.max(0.22, 1 - wAoe - wSingle);
+  const sum = wSafe + wSingle + wAoe;
+  return worldCount === 2 ? [wSafe / (wSafe + wSingle), wSingle / (wSafe + wSingle)] : [wSafe / sum, wSingle / sum, wAoe / sum];
 }
 
 export function getStaleOppTrapCount(memory, currentTurn) {
@@ -191,107 +240,4 @@ export function computeThreatScore(maskedState, aiIndex, target, memory = null) 
   }
   if (memory?.negatedIds?.includes(def.id)) score += 6;
   return Math.min(100, Math.round(score));
-}
-
-function getBattleDestroyBurn(attackerId, defenderDef) {
-  if (attackerId === 'quang_trung') return 200;
-  if (attackerId === 'hoa_than_tuong') return 300;
-  if (attackerId === 'hoa_duc_than_tuong') return defenderDef?.atk || 0;
-  return 0;
-}
-
-// Tính toán sát thương kết liễu đa đòn (Multi-attacker optimal lethal matching + burn + piercing!)
-export function estimateGuaranteedBoardLethal(maskedState, aiIndex) {
-  const me = maskedState.players[aiIndex], opp = maskedState.players[1 - aiIndex];
-  const ready = (me.monsters || []).filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked && !m.cannotAttackThisTurn && !m.cannotAttackForever)
-    .map((m) => ({ m, st: getEffectiveStats(maskedState, m), def: getCardDef(m.id) }))
-    .sort((a, b) => a.st.atk - b.st.atk);
-  if (!ready.length) return { lethal: false, firstAttack: null, damage: 0 };
-  const oppMons = (opp.monsters || []).filter(Boolean);
-  if (oppMons.some((m) => m.hidden || !m.faceUp)) return { lethal: false, firstAttack: null, damage: 0 };
-
-  const blockers = oppMons.map((m) => ({ m, st: getEffectiveStats(maskedState, m), def: getCardDef(m.id) }))
-    .sort((a, b) => (b.m.position === 'ATK' ? b.st.atk : b.st.def) - (a.m.position === 'ATK' ? a.st.atk : a.st.def));
-
-  const usedIdx = new Set();
-  let totalDmg = 0;
-  let firstMove = null;
-  // Gán quái yếu nhất đủ giết từng quái địch mạnh nhất trước
-  for (const b of blockers) {
-    if (b.def?.battleDestroyImmuneOpt && !b.m.battleImmuneUsedThisTurn) return { lethal: false, firstAttack: null, damage: 0 };
-    const req = b.m.position === 'ATK' ? b.st.atk : b.st.def;
-    const pickIdx = ready.findIndex((r, i) => !usedIdx.has(i) && r.st.atk > req);
-    if (pickIdx === -1) return { lethal: false, firstAttack: null, damage: 0 };
-    usedIdx.add(pickIdx);
-    const r = ready[pickIdx];
-    const battleDmg = b.m.position === 'ATK' ? (r.st.atk - b.st.atk) : (r.st.piercing ? (r.st.atk - b.st.def) : 0);
-    totalDmg += battleDmg + getBattleDestroyBurn(r.m.id, b.def);
-    if (!firstMove) firstMove = { attackerUid: r.m.uid, targetUid: b.m.uid };
-  }
-  // Các quái còn lại đánh trực tiếp (nếu tất cả blocker đã bị dọn)
-  for (let i = 0; i < ready.length; i++) {
-    if (usedIdx.has(i)) continue;
-    totalDmg += ready[i].st.atk;
-    if (!firstMove) firstMove = { attackerUid: ready[i].m.uid, targetUid: null };
-  }
-  return { lethal: totalDmg >= opp.lp, firstAttack: firstMove, damage: totalDmg };
-}
-
-export function findLethalAction(maskedState, legalActions, aiIndex, multiAttacker = true) {
-  if (!maskedState || maskedState.winner !== null || maskedState.pending) return null;
-  const me = maskedState.players[aiIndex], opp = maskedState.players[1 - aiIndex];
-  const winAct = legalActions.find((a) => a.type === 'SPECIAL_SUMMON_DIVINE'
-    || (a.type === 'ACTIVATE_EFFECT' && getCardDef(me.hand.find((c) => c.uid === a.cardUid)?.id)?.effects?.some((e) => (e.do || []).some((d) => d.op === 'win'))));
-  if (winAct) return winAct;
-
-  // Đòn sát thương đốt LP trực tiếp kết liễu ngay lập tức (Tản Viên 4000, Hỏa Công Phá Trại 100...)
-  if (multiAttacker) {
-    const burnKill = legalActions.find((a) => {
-      if (a.type !== 'ACTIVATE_EFFECT') return false;
-      const c = me.hand.find((h) => h.uid === a.cardUid) || me.monsters.find((m) => m?.uid === a.cardUid) || me.spells.find((s) => s?.uid === a.cardUid);
-      const eff = (getCardDef(c?.id)?.effects || [])[a.effectIndex ?? 0];
-      return eff?.do?.some((op) => op.op === 'damage' && op.side !== 'self' && op.amount >= opp.lp);
-    });
-    if (burnKill) return burnKill;
-  }
-
-  if (maskedState.active !== aiIndex || maskedState.turn <= 1) return null;
-  const oppHasSetBackrow = (opp.spells || []).some((s) => s && (s.hidden || !s.faceUp));
-  if (!multiAttacker) {
-    if (maskedState.phase !== 'BP') return null;
-    const ready = me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked && !m.cannotAttackThisTurn);
-    for (const a of legalActions) {
-      if (a.type !== 'DECLARE_ATTACK' && a.type !== 'REPLAY_ATTACK') continue;
-      const atkM = ready.find((m) => m.uid === a.attackerUid); if (!atkM) continue;
-      const aSt = getEffectiveStats(maskedState, atkM);
-      if (a.targetUid === null && aSt.atk >= opp.lp) return a;
-    }
-    return null;
-  }
-  const check = estimateGuaranteedBoardLethal(maskedState, aiIndex);
-  if (!check.lethal) return null;
-
-  if (maskedState.phase === 'BP' && check.firstAttack) {
-    // Nếu có 1 đòn kết liễu ngay lập tức, ưu tiên đánh ngay đòn đó
-    const ready = me.monsters.filter((m) => m && m.faceUp && m.position === 'ATK' && !m.attacked && !m.cannotAttackThisTurn);
-    for (const a of legalActions) {
-      if (a.type !== 'DECLARE_ATTACK' && a.type !== 'REPLAY_ATTACK') continue;
-      const atkM = ready.find((m) => m.uid === a.attackerUid); if (!atkM) continue;
-      const aSt = getEffectiveStats(maskedState, atkM);
-      if (a.targetUid === null && aSt.atk >= opp.lp) return a;
-      const defM = opp.monsters.find((m) => m && m.uid === a.targetUid && !m.hidden && m.faceUp);
-      if (!defM) continue;
-      const dSt = getEffectiveStats(maskedState, defM);
-      const dmg = (defM.position === 'ATK' ? Math.max(0, aSt.atk - dSt.atk) : (aSt.piercing ? Math.max(0, aSt.atk - dSt.def) : 0))
-        + (aSt.atk > (defM.position === 'ATK' ? dSt.atk : dSt.def) ? getBattleDestroyBurn(atkM.id, getCardDef(defM.id)) : 0);
-      if (dmg >= opp.lp) return a;
-    }
-    const exact = legalActions.find((a) => (a.type === 'DECLARE_ATTACK' || a.type === 'REPLAY_ATTACK') && a.attackerUid === check.firstAttack.attackerUid && a.targetUid === check.firstAttack.targetUid);
-    if (exact) return exact;
-  }
-  if (maskedState.phase === 'M1' && !oppHasSetBackrow) {
-    const bp = legalActions.find((a) => a.type === 'CHANGE_PHASE' && a.phase === 'BP');
-    if (bp) return bp;
-  }
-  return null;
 }

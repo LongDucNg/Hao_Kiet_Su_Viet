@@ -279,7 +279,6 @@ export function scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo) {
   if (def.id === 'so_sinh_tu_d') return 1420;
   if (def.id === 'ong_but_thoi_gian') return (oppInfo.totalMons >= 2 || oppInfo.bestAtk >= 2000 || me.monsters.some((m) => m?.faceUp && m.id === 'rong_con')) ? 980 : -350;
   if (def.id === 'coc_tia_cau_mua') { const inc = masked.pending?.context?.attackerAtk || 0; return (inc >= me.lp || inc >= 1500) ? 1680 : -120; }
-  if (def.id === 'xich_am_hon' || def.id === 'non_la_an_than' || def.id === 'dan_trau_co_lau') return me.monsters.filter(Boolean).length <= 1 ? 1180 : 620;
   return null;
 }
 

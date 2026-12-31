@@ -6,6 +6,7 @@ import { getEffectiveStats } from '../engine/effects.js';
 import { getRequiredTributesForState } from '../engine/card_mechanics.js';
 import { computeThreatScore, detectArchetypeStyle, getStaleOppTrapCount, isWinconCard } from './memory.js';
 import { getProSequencingBonus, pickOptimalBattleBonus } from './combos.js';
+import { scoreChainReaction, scoreScapegoatAndTokenTrap } from './reactions.js';
 import { scoreExpansionCard } from './tactics_expansion.js';
 import {
   getCardOps, isBuffSpellDef, isTempAtkBuffDef, getTributeNetDelta,
@@ -25,7 +26,7 @@ export function scoreAttackTactic(masked, aiIndex, action, difficulty = 'medium'
   const oppInfo = getOppBoardSummary(masked, aiIndex);
   const staleTraps = isHigh ? getStaleOppTrapCount(memory, masked.turn) : 0;
   const hasTrapLock = me.monsters.some((m) => m?.faceUp && getCardDef(m.id)?.trapLock);
-  const optBonus = isChal ? pickOptimalBattleBonus(masked, aiIndex, action) : 0;
+  const optBonus = isHigh ? pickOptimalBattleBonus(masked, aiIndex, action, memory) : 0;
 
   if (action.targetUid === null) {
     if (!isEasy && atkStats.atk >= opp.lp) return 9500 + atkStats.atk;
@@ -63,6 +64,10 @@ export function scoreAttackTactic(masked, aiIndex, action, difficulty = 'medium'
     if (atkStats.atk === defStats.atk) {
       if (isEasy || tier === 'medium') return 160;
       if (isChal && isWinconCard(atkMon) && !isWinconCard(target)) return -740;
+      const doomedAnyway = oppInfo.bestAtk > atkStats.atk;
+      const targetEquipGain = (target.equips?.length || 0) > (atkMon.equips?.length || 0);
+      const targetHighThreat = computeThreatScore(masked, aiIndex, target, memory) >= 72;
+      if ((doomedAnyway || targetEquipGain || targetHighThreat) && !isWinconCard(atkMon)) return 460 + (targetEquipGain ? 220 : 0);
       return (defStats.atk >= 2400 && oppInfo.bestAtk === defStats.atk) ? 280 : (atkStats.atk <= 1500 ? 50 : -520);
     }
     return -1900 - (defStats.atk - atkStats.atk);
@@ -92,13 +97,17 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
   if (specialScore !== null) return specialScore;
   const expScore = scoreExpansionCard(masked, aiIndex, action, def, tier, oppInfo, memory);
   if (expScore !== null) return expScore;
+  const chainReactScore = scoreChainReaction(masked, aiIndex, action, def, tier, memory, oppInfo);
+  if (chainReactScore !== null) return chainReactScore;
+  const tokenNonChain = scoreScapegoatAndTokenTrap(masked, aiIndex, action, def, tier, oppInfo);
+  if (tokenNonChain !== null) return tokenNonChain;
   if (subs.includes('field') && me.field?.faceUp && me.field.id === def.id) return -950;
   if (!isEasy && def.id === 'trong_tran' && me.spells.some((s) => s && s.faceUp && s.id === 'trong_tran')) return -450;
   if (!isEasy && isBuffSpellDef(def) && !subs.includes('field') && !subs.includes('continuous')) {
     if (!me.monsters.some((m) => m && m.faceUp && !hasSameSpellBuffOnMonster(masked, aiIndex, def.id, m))) return -960;
   }
 
-  if (tier === 'challenge' && def.id === 'ke_nghi_binh' && masked.pending?.type !== 'CHAIN_RESPONSE') {
+  if (tier === 'challenge' && def.id === 'ke_nghi_binh') {
     if (masked.turn === 1 || masked.phase === 'M2') return -980;
     const myBest = Math.max(0, ...myFaceUpAtk.map((m) => getEffectiveStats(masked, m).atk));
     const flipHelpsKill = opp.monsters.some((m) => {
@@ -111,7 +120,7 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
 
   if (isHigh) {
     const eff = (def.effects || [])[action.effectIndex || 0];
-    if (def.id === 'le_lai' && masked.pending?.type !== 'CHAIN_RESPONSE') return -980; // Không tự hiến tế Lê Lai vô ích ngoài chuỗi!
+    if (def.id === 'le_lai') return -980; // Không tự hiến tế Lê Lai vô ích ngoài chuỗi!
     if (eff?.cost?.lp && me.lp - eff.cost.lp <= 1200 && opp.lp > 2400) return -360;
     if (eff?.cost?.discard) {
       const onlyPosChange = (eff.do || []).every((d) => d.op === 'changePosition' || d.op === 'modifyStat');
@@ -123,7 +132,7 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
     if ((def.id === 'hich_tuong_si' && (action.effectIndex || 0) === 1 || def.id === 'ly_thuong_kiet' || def.id === 'phan_dinh_phung') && (masked.turn === 1 || masked.phase === 'M2' || myFaceUpAtk.length === 0)) return -820;
   }
 
-  if (isHigh && isTempAtkBuffDef(def) && masked.pending?.type !== 'CHAIN_RESPONSE') {
+  if (isHigh && isTempAtkBuffDef(def)) {
     if (masked.turn === 1 || masked.phase === 'M2' || myFaceUpAtk.length === 0) return -780;
     const eff = (def.effects || [])[action.effectIndex || 0];
     const gain = (eff?.do || []).find((d) => d.op === 'modifyStat' && (d.atk || 0) > 0)?.atk || 300;
@@ -133,47 +142,6 @@ function scoreSpellTrapActivation(masked, aiIndex, action, def, difficulty, memo
       || (oppMinStat < Infinity && myBest <= oppMinStat && myBest + gain > oppMinStat)
       || (oppInfo.totalMons === 0 && myBest + gain >= opp.lp);
     return helpsWin ? 1120 : -460;
-  }
-
-  // Kỷ luật giữ Bẫy & Phản Công theo đúng 4 tầng độ khó
-  if (masked.pending?.type === 'CHAIN_RESPONSE') {
-    const ctx = masked.pending.context || {};
-    if (isEasy) return (def.kind === 'trap' || subs.includes('quick')) ? 890 : 480;
-    const top = masked.chain[masked.chain.length - 1];
-    const topThreat = top ? computeThreatScore(masked, aiIndex, top, memory) : 32;
-
-    if (subs.includes('counter')) {
-      const thr = tier === 'challenge' ? 68 : tier === 'hard' ? 60 : 38;
-      // Nếu Phép buff của địch giúp quái địch vượt qua quái mạnh nhất mình -> tăng điểm đe dọa để chặn kịp lúc!
-      const topDef = top ? getCardDef(top.cardId) : null;
-      const myBest = Math.max(0, ...myFaceUpAtk.map((m) => getEffectiveStats(masked, m).atk));
-      const swingBoost = (topDef && isBuffSpellDef(topDef) && myBest > 0 && oppInfo.bestAtk > 0 && oppInfo.bestAtk <= myBest && oppInfo.bestAtk + 500 > myBest) ? 28 : 0;
-      if (topThreat + swingBoost >= thr || me.lp <= 2800) return 1450 + (topThreat + swingBoost) * 3.2;
-      return isHigh ? -360 : 420;
-    }
-    if (ctx.event === 'ATTACK' && ctx.attackerPlayer !== aiIndex) {
-      const inc = ctx.attackerAtk || 1500;
-      const lethal = ctx.direct && inc >= me.lp;
-      const targetMon = me.monsters.find((m) => m && m.uid === ctx.targetUid);
-      const losesMon = targetMon && targetMon.faceUp && inc >= (targetMon.position === 'ATK' ? getEffectiveStats(masked, targetMon).atk : getEffectiveStats(masked, targetMon).def);
-      const savesWincon = tier === 'challenge' && targetMon && isWinconCard(targetMon) && losesMon;
-      if (def.id === 'phan_kich_than_toc') {
-        const oppAtkCount = opp.monsters.filter((m) => m && m.faceUp && m.position === 'ATK').length;
-        if (lethal || savesWincon || oppAtkCount >= 2 || (losesMon && inc >= 1700) || (ctx.direct && inc >= 2000)) return 1900 + oppAtkCount * 260;
-        return isHigh && me.lp > 3600 ? -360 : 1220;
-      }
-      if (lethal || savesWincon) return 1720;
-      const atkThr = tier === 'challenge' ? 1700 : tier === 'hard' ? 1600 : 1450;
-      if (inc >= atkThr || losesMon || (ctx.direct && inc >= 1500)) return 1360;
-      return isHigh && me.lp > 4000 ? -340 : 660;
-    }
-    if (ctx.event === 'SUMMON' && ctx.summonPlayer !== aiIndex) {
-      const sumAtk = ctx.summonedAtk || 0;
-      const sumThr = tier === 'challenge' ? 1800 : tier === 'hard' ? 1650 : 1500;
-      if (sumAtk >= sumThr) return 1420;
-      return isHigh ? -340 : 580;
-    }
-    if (def.kind === 'trap' || subs.includes('quick')) return isHigh && topThreat < 50 ? -320 : 680;
   }
 
   const destroysBackrow = (def.effects || []).some((e) => {

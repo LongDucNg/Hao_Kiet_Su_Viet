@@ -19,16 +19,16 @@ export const SEARCH_CFG = Object.freeze({
   medium: {
     rootBeam: 1, innerBeam: 1, depth: 0, worlds: 1, budget: 0, timeLimitMs: 25,
     bpRollout: false, mp2Rollout: false, oppReply: false, oppTraps: false, fullOppCrackback: false,
-    lethalCheck: false, multiLethal: false, protectWincon: false, punishMistakes: false
-  },
-  hard: {
-    rootBeam: 2, innerBeam: 1, depth: 1, worlds: 1, budget: 4, timeLimitMs: 60,
-    bpRollout: false, mp2Rollout: false, oppReply: false, oppTraps: false, fullOppCrackback: false,
     lethalCheck: true, multiLethal: false, protectWincon: false, punishMistakes: false
   },
+  hard: {
+    rootBeam: 5, innerBeam: 2, depth: 3, worlds: 1, budget: 55, timeLimitMs: 320,
+    bpRollout: true, mp2Rollout: true, oppReply: false, oppTraps: false, fullOppCrackback: false,
+    lethalCheck: true, multiLethal: true, protectWincon: true, punishMistakes: false
+  },
   challenge: {
-    rootBeam: 10, innerBeam: 4, depth: 4, worlds: 3, budget: 220, timeLimitMs: 1450,
-    bpRollout: true, mp2Rollout: true, oppReply: false, oppTraps: true, fullOppCrackback: false,
+    rootBeam: 10, innerBeam: 4, depth: 4, worlds: 3, budget: 260, timeLimitMs: 1450,
+    bpRollout: true, mp2Rollout: true, oppReply: true, oppTraps: true, fullOppCrackback: true,
     lethalCheck: true, multiLethal: true, protectWincon: true, punishMistakes: true
   }
 });
