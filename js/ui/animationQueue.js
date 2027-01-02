@@ -2,15 +2,8 @@
 
 import { getCardDef } from '../data/cards.js';
 import { getPhaseLabel, tr } from '../i18n.js';
-import {
-  animateLpCounter, buildBossCutinHtml, buildEndDuelOverlayHtml, buildRibbonHtml,
-  clearFieldVfx, createDestroyStandIn, pulseClass, spawnCenterLpBurst, spawnSlotVfx, triggerDestroyGhost
-} from './vfx.js';
-import {
-  buildActivateCinemaHtml, buildDrawCinemaHtml, clearCinemaVfx,
-  spawnAncientSwordVfx, spawnDeckSwitchVfx, spawnDongSonSummonRing, spawnDrawGlideVfx,
-  spawnSetCardGlideVfx, spawnShatterToGraveVfx, spawnSummonZoomVfx
-} from './cinema_vfx.js';
+import { animateLpCounter, buildBossCutinHtml, buildEndDuelOverlayHtml, buildRibbonHtml, clearFieldVfx, createDestroyStandIn, pulseClass, spawnCenterLpBurst, spawnSlotVfx, triggerDestroyGhost } from './vfx.js';
+import { buildActivateCinemaHtml, buildDrawCinemaHtml, clearCinemaVfx, spawnAncientSwordVfx, spawnDeckSwitchVfx, spawnDongSonSummonRing, spawnDrawGlideVfx, spawnSetCardGlideVfx, spawnShatterToGraveVfx, spawnSummonZoomVfx } from './cinema_vfx.js';
 import { DICE_HOLD_MS, DICE_ROLL_MS, rollDice } from './dice_roller.js';
 import { COIN_FLIP_MS, COIN_HOLD_MS, flipCoinOverlay, stopAllChanceUi } from './coin_toss.js';
 import { isDivineFxCard, playDivineSummonFx, stopActiveDivineFx } from './divine_fx.js';
@@ -100,6 +93,7 @@ export function classifyAnimationSteps(events, viewer = 0, { is2v2 = false } = {
     else if (ev.type === 'STAT_MODIFIED' && ev.cardUid && (ev.atk || ev.def)) steps.push({ kind: 'STAT_MOD', cardUid: ev.cardUid, cardId: ev.cardId || null, atk: ev.atk || 0, def: ev.def || 0, beforeAtk: ev.beforeAtk, beforeDef: ev.beforeDef, afterAtk: ev.afterAtk, afterDef: ev.afterDef });
     else if (ev.type === 'COIN_FLIPPED') steps.push({ kind: 'COIN', result: ev.result, call: ev.call || 'HEADS', won: ev.won ?? (ev.result === 'HEADS'), player: ev.player, cardId: ev.cardId || null, seat: seatTag(ev.player, is2v2) });
     else if (ev.type === 'ATTACK_DECLARED') steps.push({ kind: 'ATTACK_TELEGRAPH', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, team: ev.team, direct: ev.targetUid === null, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
+    else if (ev.type === 'ATTACK_NEGATED') steps.push({ kind: 'ATTACK_NEGATED', attackerUid: ev.attackerUid || null, player: ev.player, cardId: ev.cardId || null, isAlly: isFriendlySeat(ev.player, viewer, is2v2), seat: seatTag(ev.player, is2v2) });
     else if (ev.type === 'BATTLE_RESOLVED') steps.push({ kind: 'ATTACK_IMPACT', attackerUid: ev.attackerUid, targetUid: ev.targetUid, targetPlayer: ev.targetPlayer, player: ev.player, outcome: ev.outcome, attackerLoc: locByUid.get(ev.attackerUid) || null, targetLoc: locByUid.get(ev.targetUid) || null });
     else if (ev.type === 'LP_CHANGED' && typeof ev.player === 'number' && Number.isFinite(ev.delta) && ev.delta !== 0) {
       const after = Number.isFinite(ev.lp) ? ev.lp : 0, before = Number.isFinite(ev.before) ? ev.before : Math.max(0, after - ev.delta);
@@ -197,9 +191,12 @@ export function createAnimationQueue({ getUi, mode = '1v1', getReduceMotion = ()
         await rollDice({ cardId: step.cardId, rollerLabel: who, interactive: false, result: step.roll, perPip: step.perPip, sign: step.sign, rollDurationMs: scaleMs(DICE_ROLL_MS, 220), holdDurationMs: scaleMs(DICE_HOLD_MS, 260), reducedMotion: fast, audioSettings: getAudioSettings?.() });
         break;
       }
-      case 'STAT_MOD':
-        if (sync) sync.onStatApply(step, fast); else spawnStatFloatOnCard(findCardEl(ui, step.cardUid), step.atk, step.def, fast);
-        break;
+      case 'STAT_MOD': if (sync) sync.onStatApply(step, fast); else spawnStatFloatOnCard(findCardEl(ui, step.cardUid), step.atk, step.def, fast); break;
+      case 'ATTACK_NEGATED': {
+        const atkEl = locate(step.attackerUid, null);
+        if (!fast) spawnSlotVfx(field, atkEl, 'activate-trap', tr('Vô hiệu đòn đánh!', 'Attack Negated!'), scaleMs(640, 100));
+        await showOverlay(ui.phaseBannerOverlay, buildRibbonHtml(tr('VÔ HIỆU ĐÒN TẤN CÔNG!', 'ATTACK NEGATED!'), step.seat ? `${step.seat}` : '', step.isAlly ? 'ribbon-team-ally' : 'ribbon-team-opp'), scaleMs(720, 110)); break;
+      }
       case 'COIN': await flipCoinOverlay({ cardId: step.cardId, rollerLabel: step.seat || (step.player === viewer ? tr('Bạn', 'You') : tr('Đối thủ', 'Opponent')), call: step.call, result: step.result, won: step.won, flipDurationMs: scaleMs(COIN_FLIP_MS, 200), holdDurationMs: scaleMs(COIN_HOLD_MS, 240), reducedMotion: fast, audioSettings: getAudioSettings?.() }); break;
       case 'ATTACK_TELEGRAPH': {
         const atkEl = locate(step.attackerUid, step.attackerLoc), tgtEl = step.direct ? (typeof step.targetPlayer === 'number' ? ui.playerCards?.[step.targetPlayer] : null) : locate(step.targetUid, step.targetLoc);

@@ -4,6 +4,7 @@ import { getCardDef } from '../data/cards.js';
 import { shuffleArray } from './rng.js';
 import { getOptTag, normalizeEffect } from './effect_schema.js';
 import { DESTINY_SEQ } from './board_hooks.js';
+import { checkHacLongCondition } from './hac_long_rules.js';
 
 const teamOf = (seat) => seat % 2;
 const oppTeamOf = (seat) => 1 - (seat % 2);
@@ -13,7 +14,7 @@ export function isTagTrapLocked(state) {
   if (!state?.teams) return false;
   for (const b of state.teams) {
     for (const m of b.monsters || []) {
-      if (m && m.faceUp && getCardDef(m.id)?.trapLock) return true;
+      if (m && m.faceUp && !m.effectsNegatedUntilEndOfTurn && getCardDef(m.id)?.trapLock) return true;
     }
   }
   return false;
@@ -25,7 +26,7 @@ export function isTagTribeTargetProtected(state, card, def) {
   if (tribes.length === 0) return false;
   for (const b of state.teams) {
     for (const m of b.monsters || []) {
-      if (!m || !m.faceUp) continue;
+      if (!m || !m.faceUp || m.effectsNegatedUntilEndOfTurn) continue;
       const prot = getCardDef(m.id)?.protectTribeTarget;
       if (prot && tribes.includes(prot)) return true;
     }
@@ -239,5 +240,5 @@ export function checkTagCondition(state, seat, rawEffect, sourceCard, context = 
     if (!top || (!cond.respondAnySide && teamOf(top.player) === myT)) return false;
     if (cond.respondKind !== 'any' && getCardDef(top.cardId)?.kind !== cond.respondKind) return false;
   }
-  return true;
+  return checkHacLongCondition(state, seat, cond, sourceCard, context, true);
 }

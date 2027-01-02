@@ -78,12 +78,20 @@ function setupRichContext(st, def) {
   if (def.id === 'loi_dao') st.players[0].monsters[3] = Object.assign(createCardInstance('nghia_quan_lam_son', 0, 's_war'), { faceUp: true, position: 'ATK', summonTurn: 0 });
   if (def.id === 'doc_trung_diet_binh') st.players[0].monsters[3] = Object.assign(createCardInstance('ky_binh_dai_viet', 0, 's_1500'), { faceUp: true, position: 'ATK', summonTurn: 0 });
   if (def.id === 'dan_trau_co_lau') st.players[0].monsters = [st.players[0].monsters[0], null, null, null, null];
+  if (def.id === 'hong_ngoc_phu') st.players[0].hand.push(createCardInstance('hac_long_da_trach', 0, 'h_hl7'));
+  if (def.id === 'mot_doi_mot') st.players[0].deck.unshift(createCardInstance('trung_rong_da_trach', 0, 'd_lv1'));
+  if (def.id === 'hac_long_linh_thi') st.players[0].deck.unshift(createCardInstance('hac_long_da_trach', 0, 'd_hlm'), createCardInstance('long_hon_troi_day', 0, 'd_hlst'));
+  if (['long_vuong_hoi_trieu', 'long_hon_troi_day', 'hac_long_tro_lai'].includes(def.id)) st.players[0].grave.push(createCardInstance('hac_long_da_trach', 0, 'g_hl7'));
+  if (['long_trao', 'hac_long_tro_lai', 'xich_long_toa'].includes(def.id)) {
+    st.players[0].monsters[2] = null;
+    st.players[0].monsters[3] = Object.assign(createCardInstance('hac_long_da_trach', 0, 's_hl'), { faceUp: true, position: 'ATK', summonTurn: 0 });
+  }
 }
 
 export function registerStageAMatrix185Tests(test, assert) {
-  test('GĐ A #8: Thực thi trực tiếp toàn bộ 46 Phép & 25 Bẫy trong Engine 1vs1 (100% đúng luật & không lỗi)', () => {
+  test('GĐ A #8: Thực thi trực tiếp toàn bộ 51 Phép & 29 Bẫy trong Engine 1vs1 (100% đúng luật & không lỗi)', () => {
     const stCards = CARDS.filter((c) => c.kind === 'spell' || c.kind === 'trap');
-    assert.equal(stCards.length, 71, 'Đủ 46 Phép + 25 Bẫy = 71 lá');
+    assert.equal(stCards.length, 80, 'Đủ 51 Phép + 29 Bẫy = 80 lá');
     let tested = 0;
 
     for (const def of stCards) {
@@ -167,12 +175,12 @@ export function registerStageAMatrix185Tests(test, assert) {
         tested += 1;
       }
     }
-    assert.equal(tested, 71, 'Tất cả 71/71 Phép & Bẫy đã chạy kiểm chứng trực tiếp');
+    assert.equal(tested, 80, 'Tất cả 80/80 Phép & Bẫy đã chạy kiểm chứng trực tiếp');
   });
 
-  test('GĐ A #9: Thực thi trực tiếp toàn bộ 137 Quái vật (109 Main + 28 Extra — Trigger, Flip, Continuous, Fusion, Contact, Ritual, Thần)', () => {
+  test('GĐ A #9: Thực thi trực tiếp toàn bộ 148 Quái vật (117 Main + 31 Extra — Trigger, Flip, Continuous, Fusion, Contact, Ritual, Thần)', () => {
     const mons = CARDS.filter((c) => c.kind === 'monster');
-    assert.equal(mons.length, 137, 'Đủ 137 Quái vật');
+    assert.equal(mons.length, 148, 'Đủ 148 Quái vật');
     let checked = 0;
 
     for (const def of mons) {
@@ -211,6 +219,6 @@ export function registerStageAMatrix185Tests(test, assert) {
       }
       checked += 1;
     }
-    assert.equal(checked, 137, 'Đã kiểm tra trực tiếp 137/137 Quái vật');
+    assert.equal(checked, 148, 'Đã kiểm tra trực tiếp 148/148 Quái vật');
   });
 }

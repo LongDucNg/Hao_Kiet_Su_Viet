@@ -1,4 +1,4 @@
-// Bản dịch tiếng Anh đồng bộ đủ 208 lá bài Hào Kiệt Sử Việt (18 Archetype + 15 Staples + 4 Tứ Bất Tử + 2 Tokens)
+// Bản dịch tiếng Anh đồng bộ đủ 228 lá bài Hào Kiệt Sử Việt (18 Archetype + 15 Staples + 4 Tứ Bất Tử + 2 Tokens)
 
 export const CARDS_EN = Object.freeze({
   // 1. Lam Sơn (lam_son — 14)
@@ -188,7 +188,7 @@ export const CARDS_EN = Object.freeze({
   vong_lua_diet_vong: { name: 'Ring of Annihilation', text: 'Normal Trap (limit 1, once per turn): During your opponent\'s turn, destroy 1 face-up opponent monster with ATK ≤ opponent\'s LP; take damage equal to its original ATK, then inflict the same damage to your opponent.' },
   hai_ma_co_quan: { name: 'Automaton Sea Horse', text: 'Continuous: Counts as 2 Tributes for the Tribute Summon of a Metal monster.' },
 
-  // 17. Hảo Hán Đỏ Đen (hao_han — 12)
+  // 17. Hảo Hán Đỏ Đen (hao_han — 33)
   thach_nhan_pha_tran: { name: 'Stone Sentinel Jinzo', text: 'Continuous: while face-up on the field, Traps cannot be activated and all face-up Traps on both fields are negated.' },
   hac_long_da_trach: { name: 'Black Dragon of Dạ Trạch', text: 'Fierce crimson-eyed black dragon lurking in the Dạ Trạch marshes, brimming with fierce potential.' },
   rong_con: { name: 'Hatchling Dragon', text: 'A young dragon brimming with latent power — capable of evolving into the Millennial Dragon through time magic.' },
@@ -202,6 +202,26 @@ export const CARDS_EN = Object.freeze({
   xuc_xac_doat_menh: { name: 'Skull Dice', text: 'Normal Trap: roll a 6-sided die; all face-up opponent monsters lose ATK and DEF equal to the result × 100 until end of turn.' },
   cuop_trai: { name: 'Camp Plunder', text: 'Normal Spell (once per turn): pay 500 LP; target 1 Level 6 or lower monster in your opponent\'s Graveyard and Special Summon it to your field in ATK.' },
   loi_dao: { name: 'Thunder Sabre', text: 'Equip Spell: Equip only to a Warrior-type monster (Vanguard, Rebel, General, Guardian, Cavalry, Royal Guard); it gains 800 ATK. While face-up, all Water monsters on the field lose 500 ATK.' },
+  trung_rong_da_trach: { name: 'Black Stone of Dạ Trạch', text: 'Only 1 of the following effects per turn: (1) Tribute this card; Special Summon 1 "Hatchling Dragon" or Level 7 or lower Black Dragon monster from your Deck (it cannot attack this turn). (2) In your GY: return 1 other Level 7 or lower Black Dragon monster from your GY to the Deck; add this card to your hand.' },
+  xich_diem_long: { name: 'Crimson Flame Dragon', text: 'If you control a face-up "Hatchling Dragon", you can Normal Summon this card without Tributing.' },
+  hac_long_dien_anh: { name: 'Black Dragon of Phantom Flame', text: 'Must be Special Summoned from your hand by Tributing 1 Black Dragon monster (once per turn). If destroyed by battle or an opponent\'s card effect: Special Summon 1 Level 7 or lower Black Dragon monster with a different name from your GY.' },
+  thiet_si_hac_long: { name: 'Black Dragon Iron Knight', text: 'Once per turn: send 1 Equip Card equipped to this card to the GY; Special Summon 1 Level 7 or lower Black Dragon monster from your GY, or destroy 1 Spell/Trap your opponent controls.' },
+  hac_thiet_long: { name: 'Black Metal Dragon', text: 'Main Phase: Equip this card from your hand or field to 1 face-up Black Dragon monster you control (+600 ATK). If sent from the field to the GY: add 1 Black Dragon card from your Deck to your hand.' },
+  au_long_lua: { name: 'Flame Hatchling Dragon', text: 'When destroyed by battle: Special Summon 1 Level 7 or lower Black Dragon monster from your Deck, then equip this card from your GY to it (+300 ATK).' },
+  hac_viem_long: { name: 'Black Flare Dragon', text: 'Once per turn, at the end of the Battle Phase if this card battled: inflict 1200 damage to your opponent.' },
+  quy_loi_vuong: { name: 'Summoned Thunder Fiend', text: 'A thunder-calling fiend of immense might — Fusion material for Awakening the Skull Black Dragon.' },
+  hac_long_linh_thi: { name: 'Black Dragon Insight', text: 'Normal Spell (once per turn): Send 1 Black Dragon monster from your hand or Deck to the GY; add 1 Black Dragon Spell/Trap with a different name from your Deck to your hand.' },
+  long_vuong_hoi_trieu: { name: 'Return of the Dragon Lords', text: 'Normal Spell: Special Summon 1 Level 7–8 Mythic monster from your GY. While in your GY: banish this card instead if a Mythic monster you control would be destroyed.' },
+  hong_ngoc_phu: { name: 'Cards of the Crimson Stone', text: 'Normal Spell (once per turn): Send 1 Level 7 Black Dragon monster from your hand to the GY; draw 2 cards.' },
+  mot_doi_mot: { name: 'One for One', text: 'Normal Spell (limit 1): Send 1 monster from your hand to the GY; Special Summon 1 Level 1 monster from your hand or Deck.' },
+  long_trao: { name: 'Dragon Claw', text: 'Equip Spell: Equip only to a face-up Black Dragon monster you control; it gains 600 ATK and cannot be destroyed by opponent card effects.' },
+  long_hon_troi_day: { name: 'Black Dragon Spirit', text: 'Normal Trap (limit 2, once per turn): Target 1 Black Dragon monster in your GY; Special Summon it.' },
+  hac_long_tro_lai: { name: 'Return of the Black Dragon', text: 'Continuous Trap (once per turn): While you control a face-up Black Dragon monster, target 1 Normal Monster in your GY; Special Summon it.' },
+  xich_long_toa: { name: 'Black Dragon Fang with Chain', text: 'Normal Trap: Equip this card to 1 face-up Black Dragon monster you control; it can make up to 2 attacks on monsters during each Battle Phase.' },
+  phong_an_than_luc: { name: 'Infinite Seal of Power', text: 'Normal Trap (limit 2): Negate the effects of 1 face-up opponent monster until end of turn. If you control no cards, you can activate this card from your hand.' },
+  hac_long_sao_bang: { name: 'Meteor Black Comet Dragon', text: 'Fusion: 1 Level 7 Black Dragon monster + "Crimson Flame Dragon". When Fusion Summoned: send 1 Black Dragon monster from your hand or Deck to the GY; inflict damage equal to half its original ATK (max 1200). If sent from the field to the GY: Special Summon 1 Normal Monster from your GY.' },
+  hac_long_kiem_khach: { name: 'Black Dragon Slash Blader', text: 'Fusion: "Black Dragon of Dạ Trạch" + 1 Warrior-tribe monster. Once per turn: send 1 Equip Card you control to the GY; negate an effect that targets a card you control.' },
+  quy_long_hac_cot: { name: 'Archfiend Black Skull Dragon', text: 'Fusion: "Summoned Thunder Fiend" + "Black Dragon of Dạ Trạch". When this card battles, your opponent cannot activate cards or effects until the end of the Damage Step.' },
 
   // 18. Âm Ty Địa Phủ (am_ty — 13)
   cu_linh_hoa_nguc: { name: 'Infernal Lava Golem', text: 'Must be Special Summoned from hand to your OPPONENT\'s field by tributing 2 opponent monsters (uses your Normal Summon). Each Standby Phase of its controller: that controller takes 1000 damage.' },

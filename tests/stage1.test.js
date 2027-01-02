@@ -2,6 +2,7 @@
 
 import { CARDS, CARDS_BY_ID } from '../js/data/cards.js';
 import { PRESET_DECKS, STARTER_DECK, validateDeck } from '../js/data/decks.js';
+import { deckSatisfiesMaterial } from '../js/engine/hac_long_rules.js';
 import { createRngState, shuffleArray, flipCoin } from '../js/engine/rng.js';
 import {
   HAND_LIMIT,
@@ -15,19 +16,19 @@ import {
 import { createGame, getLegalActions, applyAction } from '../js/engine/actions.js';
 
 export function registerStage1Tests(test, assert) {
-  test('Dữ liệu có đúng 208 lá bài, mã không trùng và đủ tỷ lệ Main/Extra/Spell/Trap', () => {
-    assert.equal(CARDS.length, 208, 'Tổng số lá phải đúng 208');
-    assert.equal(Object.keys(CARDS_BY_ID).length, 208, 'Mọi ID lá bài phải duy nhất');
+  test('Dữ liệu có đúng 228 lá bài, mã không trùng và đủ tỷ lệ Main/Extra/Spell/Trap', () => {
+    assert.equal(CARDS.length, 228, 'Tổng số lá phải đúng 228');
+    assert.equal(Object.keys(CARDS_BY_ID).length, 228, 'Mọi ID lá bài phải duy nhất');
 
     const monsters = CARDS.filter((c) => c.kind === 'monster');
     const effectMonsters = monsters.filter((c) => c.sub.includes('effect'));
     const spells = CARDS.filter((c) => c.kind === 'spell');
     const traps = CARDS.filter((c) => c.kind === 'trap');
 
-    assert.equal(monsters.length, 137, 'Số quái phải là 137 (109 Main + 28 Extra)');
-    assert.ok(effectMonsters.length >= 90, 'Đa số quái có hiệu ứng rõ ràng');
-    assert.equal(spells.length, 46, 'Số Phép phải là 46');
-    assert.equal(traps.length, 25, 'Số Bẫy phải là 25');
+    assert.equal(monsters.length, 148, 'Số quái phải là 148 (117 Main + 31 Extra)');
+    assert.ok(effectMonsters.length >= 100, 'Đa số quái có hiệu ứng rõ ràng');
+    assert.equal(spells.length, 51, 'Số Phép phải là 51');
+    assert.equal(traps.length, 29, 'Số Bẫy phải là 29');
     assert.equal(CARDS_BY_ID.tran_hung_dao.atk, 3000, 'Trần Hưng Đạo ATK 3000');
     assert.equal(CARDS_BY_ID.quang_trung.atk, 3000, 'Quang Trung ATK 3000 (trần Cấp 7–8 Main Deck)');
   });
@@ -41,7 +42,7 @@ export function registerStage1Tests(test, assert) {
         if (needsSpell) assert.ok(deck.main.includes('dung_hop_hao_khi'), `Bộ bài ${id} có Fusion thường phải có phép Dung hợp`);
         for (const extraId of deck.extra) {
           for (const mat of CARDS_BY_ID[extraId].materials) {
-            assert.ok(deck.main.includes(mat), `Bộ bài ${id} phải có nguyên liệu ${mat} cho ${extraId}`);
+            assert.ok(deckSatisfiesMaterial(deck.main, mat), `Bộ bài ${id} phải có nguyên liệu ${JSON.stringify(mat)} cho ${extraId}`);
           }
         }
       }

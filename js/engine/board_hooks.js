@@ -8,7 +8,7 @@ export function isTrapLocked(state) {
   if (!state?.players) return false;
   for (const pl of state.players) {
     for (const m of pl.monsters || []) {
-      if (m && m.faceUp && getCardDef(m.id)?.trapLock) return true;
+      if (m && m.faceUp && !m.effectsNegatedUntilEndOfTurn && getCardDef(m.id)?.trapLock) return true;
     }
   }
   return false;
@@ -20,7 +20,7 @@ export function isTribeTargetProtected(state, targetCard, targetDef) {
   if (targetTribes.length === 0) return false;
   for (const pl of state.players) {
     for (const m of pl.monsters || []) {
-      if (!m || !m.faceUp) continue;
+      if (!m || !m.faceUp || m.effectsNegatedUntilEndOfTurn) continue;
       const protTribe = getCardDef(m.id)?.protectTribeTarget;
       if (protTribe && targetTribes.includes(protTribe)) return true;
     }

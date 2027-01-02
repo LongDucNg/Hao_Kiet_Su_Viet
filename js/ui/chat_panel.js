@@ -161,7 +161,7 @@ export function renderSurrenderModal(modalEl, handlers = {}) {
   modalEl.querySelector('[data-sur="confirm"]')?.addEventListener('click', () => { close(); handlers.onConfirm?.(); });
 }
 
-export function renderPostDuelModal(modalEl, { winner, viewer = 0, reason = '', isOnline = false }, handlers = {}) {
+export function renderPostDuelModal(modalEl, { winner, viewer = 0, reason = '', isOnline = false, isTagRoom = false }, handlers = {}) {
   if (!modalEl) return;
   const isDraw = winner === 'DRAW';
   const isWin = winner === viewer;
@@ -171,12 +171,15 @@ export function renderPostDuelModal(modalEl, { winner, viewer = 0, reason = '', 
     : isDraw ? tr('Ván Đấu Hòa', 'Duel Ended in a Draw')
     : isWin ? tr('Chiến Thắng!', 'Victory!') : tr('Thất Bại', 'Defeat');
   const cls = isDraw ? 'draw' : (isWin ? 'win' : 'lose');
-  const desc = isSurrender && !isWin
-    ? tr('Bạn muốn đấu tiếp ván mới (xào lại toàn bộ bộ bài) hay quay về Menu chính?', 'Would you like to play a new duel (freshly shuffled deck) or return to the Main Menu?')
-    : isOnline
-      ? tr('Trận đấu Online đã kết thúc. Chọn tìm ván Online mới hoặc quay về Menu chính.', 'The online duel has ended. Start a new online room or return to the Main Menu.')
-      : tr('Ván đấu đã kết thúc. Bạn muốn đấu tiếp ván mới hay quay về Menu chính?', 'The duel has ended. Play a new duel or return to the Main Menu?');
-  const newDuelLabel = isOnline ? tr('Đấu Online ván mới', 'New Online Duel') : tr('Đấu tiếp ván mới', 'Play New Duel');
+  const desc = isTagRoom
+    ? tr('Trận 2vs2 đã kết thúc. Chọn "Đấu tiếp (Giữ phòng)" để quay lại phòng chờ cùng kỳ thủ cũ và bấm Sẵn sàng, hoặc "Rời phòng" để về Menu.', 'The 2v2 match ended. Choose "Play Again (Keep Room)" to return to the waiting room with your current players and ready up, or "Leave Room" to exit.')
+    : isSurrender && !isWin
+      ? tr('Bạn muốn đấu tiếp ván mới (xào lại toàn bộ bộ bài) hay quay về Menu chính?', 'Would you like to play a new duel (freshly shuffled deck) or return to the Main Menu?')
+      : isOnline
+        ? tr('Trận đấu Online đã kết thúc. Chọn tìm ván Online mới hoặc quay về Menu chính.', 'The online duel has ended. Start a new online room or return to the Main Menu.')
+        : tr('Ván đấu đã kết thúc. Bạn muốn đấu tiếp ván mới hay quay về Menu chính?', 'The duel has ended. Play a new duel or return to the Main Menu?');
+  const newDuelLabel = isTagRoom ? tr('Đấu tiếp (Giữ phòng)', 'Play Again (Keep Room)') : isOnline ? tr('Đấu Online ván mới', 'New Online Duel') : tr('Đấu tiếp ván mới', 'Play New Duel');
+  const menuLabel = isTagRoom ? tr('Rời phòng · Về Menu', 'Leave Room · Menu') : tr('Về Menu chính', 'Main Menu');
 
   modalEl.classList.remove('hidden');
   modalEl.onclick = null;
@@ -187,7 +190,7 @@ export function renderPostDuelModal(modalEl, { winner, viewer = 0, reason = '', 
       <p class="modal-body-text">${escapeHtml(desc)}</p>
       <div class="match-actions">
         <button type="button" class="btn btn-gold" data-post="new">${escapeHtml(newDuelLabel)}</button>
-        <button type="button" class="btn btn-bronze" data-post="menu">${tr('Về Menu chính', 'Main Menu')}</button>
+        <button type="button" class="btn btn-bronze" data-post="menu">${escapeHtml(menuLabel)}</button>
       </div>
     </div>`;
 

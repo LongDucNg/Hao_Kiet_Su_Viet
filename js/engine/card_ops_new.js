@@ -3,6 +3,8 @@
 import { getCardDef } from '../data/cards.js';
 import { openCoinChoicePending } from './coin_rules.js';
 import { isCardImmuneToSource } from './card_mechanics.js';
+import { hasEffectDestructionImmunity, tryBanishDragonLordProtection } from './hac_long_rules.js';
+import { executeHacLongOp } from './hac_long_ops.js';
 
 export function executeNewCardOp(state, link, op, events, ctx) {
   const act = link.player;
@@ -36,12 +38,14 @@ export function executeNewCardOp(state, link, op, events, ctx) {
       const loc = ctx.findFieldCard(state, targetUid);
       if (!loc || loc.zone !== 'monsters' || !loc.card.faceUp) return true;
       const tDef = getCardDef(loc.card.id);
-      if (isCardImmuneToSource(loc.card, tDef, srcDef) || tDef?.immuneToOppEffectDestroy) return true;
+      const monSide = ctx.is2v2 ? loc.teamIndex : loc.playerIndex;
+      if (isCardImmuneToSource(loc.card, tDef, srcDef) || hasEffectDestructionImmunity(state, loc.card, monSide, ctx.selfSide, ctx.is2v2)) return true;
+      if (tryBanishDragonLordProtection(state, monSide, loc.card, events, ctx.is2v2)) return true;
       const origAtk = tDef?.atk || 0;
       const targetCtrl = ctx.is2v2 ? (loc.card.controller ?? loc.card.owner) : loc.playerIndex;
       const dead = ctx.destroyMonsterAt(state, loc, events, 'EFFECT');
       if (!dead) return true;
-      (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+      (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: monSide !== ctx.selfSide });
       if (origAtk > 0) {
         // Mình nhận sát thương bằng ATK gốc trước, nếu chưa thua thì địch mới nhận đúng số đó
         ctx.applyDamage(state, act, origAtk, events, 'EFFECT_DAMAGE');
@@ -108,6 +112,6 @@ export function executeNewCardOp(state, link, op, events, ctx) {
     }
 
     default:
-      return false;
+      return executeHacLongOp(state, link, op, events, ctx);
   }
 }

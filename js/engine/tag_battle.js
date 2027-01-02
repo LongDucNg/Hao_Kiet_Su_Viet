@@ -8,17 +8,19 @@ import { advanceTagDestinyBoardOnEndPhase } from './tag_hooks.js';
 import { applyTagDamage, drawTagCard, getTagEffectiveStats } from './tag_effects.js';
 import { collectTagEventTriggers } from './tag_special.js';
 import { canMonsterSurviveBattle, shouldKeepModifierAtEndPhase, tickSwordsOnEndPhase } from './card_mechanics.js';
+import { tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 export function resolveTagBattleDamage(state, events, openTriggersFn) {
   const ctx = state.battleContext;
   state.battleContext = null;
-  if (!ctx || state.winner !== null) return;
+  if (!ctx || ctx.attackNegated || state.winner !== null) return;
   const atkLoc = findTagFieldCard(state, ctx.attackerUid);
   if (!atkLoc || atkLoc.zone !== 'monsters') return;
   const attacker = atkLoc.card, atkSt = getTagEffectiveStats(state, attacker), oppT = 1 - atkLoc.teamIndex;
   state.battleStep = 'DAMAGE';
 
   if (ctx.targetUid === null) {
+    attacker.battledThisTurn = true;
     if (ctx.negateDamageTeam !== oppT && ctx.negateDamageFor !== ctx.targetPlayer) {
       applyTagDamage(state, ctx.targetPlayer, atkSt.atk, events, 'DIRECT_ATTACK');
     }
@@ -30,6 +32,7 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
   const defLoc = findTagFieldCard(state, ctx.targetUid);
   if (!defLoc || defLoc.zone !== 'monsters') { state.battleStep = null; return; }
   const defender = defLoc.card, defCtrl = defender.controller ?? defender.owner, flipped = [], wasFaceDown = !defender.faceUp;
+  attacker.battledThisTurn = true; defender.battledThisTurn = true;
   if (wasFaceDown) {
     defender.faceUp = true;
     events.push({ type: 'MONSTER_FLIPPED', player: defCtrl, team: defLoc.teamIndex, slot: defLoc.slot, cardUid: defender.uid, cardId: defender.id, reason: 'BATTLE' });
@@ -40,7 +43,7 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
   if (atkDef?.archetype === 'ngu_hanh_than_tuong' && state.teams[atkLoc.teamIndex].field?.faceUp && state.teams[atkLoc.teamIndex].field.id === 'ngu_hanh_tran' && atkSt.atk < defSt.atk) {
     atkSt.atk += 500;
   }
-  const survive = (mon, mDef) => canMonsterSurviveBattle(state, mon, mDef, 'tag', findTagFieldCard);
+  const survive = (teamI, mon, mDef) => canMonsterSurviveBattle(state, mon, mDef, 'tag', findTagFieldCard) || tryBanishDragonLordProtection(state, teamI, mon, events, true);
   const dmgTo = (seat, amt, r) => {
     if (amt > 0 && ctx.negateDamageTeam !== teamOf(seat) && ctx.negateDamageFor !== seat) applyTagDamage(state, seat, amt, events, r);
   };
@@ -49,31 +52,31 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
   let defDead = false, destroyedOrigAtk = 0;
   if (defender.position === 'ATK') {
     if (atkSt.atk > defSt.atk) {
-      if (!survive(defender, defDef)) {
+      if (!survive(defLoc.teamIndex, defender, defDef)) {
         const d = sendTagMonsterToGrave(state, defLoc.teamIndex, defLoc.slot, events, 'BATTLE');
-        if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
+        if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
       }
       dmgTo(defCtrl, atkSt.atk - defSt.atk, 'BATTLE_DAMAGE');
     } else if (atkSt.atk < defSt.atk) {
-      if (!survive(attacker, atkDef)) {
+      if (!survive(atkLoc.teamIndex, attacker, atkDef)) {
         const d = sendTagMonsterToGrave(state, atkLoc.teamIndex, atkLoc.slot, events, 'BATTLE');
-        if (d) destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner });
+        if (d) destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner, reason: 'BATTLE', byOpponent: true });
       }
       dmgTo(ctx.attackerPlayer, defSt.atk - atkSt.atk, 'BATTLE_DAMAGE');
     } else {
-      if (!survive(defender, defDef)) {
+      if (!survive(defLoc.teamIndex, defender, defDef)) {
         const d = sendTagMonsterToGrave(state, defLoc.teamIndex, defLoc.slot, events, 'BATTLE');
-        if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
+        if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
       }
-      if (!survive(attacker, atkDef)) {
+      if (!survive(atkLoc.teamIndex, attacker, atkDef)) {
         const d = sendTagMonsterToGrave(state, atkLoc.teamIndex, atkLoc.slot, events, 'BATTLE');
-        if (d) destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner });
+        if (d) destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner, reason: 'BATTLE', byOpponent: true });
       }
     }
   } else if (atkSt.atk > defSt.def) {
-    if (!survive(defender, defDef)) {
+    if (!survive(defLoc.teamIndex, defender, defDef)) {
       const d = sendTagMonsterToGrave(state, defLoc.teamIndex, defLoc.slot, events, 'BATTLE');
-      if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
+      if (d) { destroyed.push({ cardUid: d.uid, cardId: d.id, owner: d.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; defDead = true; }
     }
     if (atkSt.piercing) dmgTo(defCtrl, atkSt.atk - defSt.def, 'PIERCING_DAMAGE');
   } else if (atkSt.atk < defSt.def) {
@@ -98,6 +101,7 @@ export function resolveTagBattleDamage(state, events, openTriggersFn) {
     post.push(...collectTagEventTriggers(state, 'battleDestroy', bCtx), ...collectTagEventTriggers(state, 'equippedBattleDestroy', bCtx));
   }
   if (destroyed.length) post.push(...collectTagEventTriggers(state, 'destroyed', { destroyedCards: destroyed }));
+  if (state.pendingFieldToGraveTriggers?.length) post.push(...collectTagEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: state.pendingFieldToGraveTriggers.splice(0) }));
   if (post.length && openTriggersFn) openTriggersFn(state, post, ctx.attackerPlayer, { event: 'POST_BATTLE' }, events, false);
 }
 
@@ -110,12 +114,21 @@ export function finishTagContinuation(state, events, openTriggersFn) {
     events.push({ type: 'PHASE_CHANGE', phase: 'M1', turn: state.turn, active: state.active });
     return;
   }
+  if (cont.type === 'TAG_CHANGE_PHASE_AFTER_BP') {
+    const seat = state.active, pl = state.players[seat];
+    if (cont.targetPhase === 'EP') {
+      state.phase = 'EP'; events.push({ type: 'PHASE_CHANGE', phase: 'EP', turn: state.turn, active: seat });
+      if (pl.hand.length > 7) { state.pending = { type: 'DISCARD_HAND_LIMIT', player: seat, count: pl.hand.length - 7 }; events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); }
+      else advanceTagTurn(state, events, openTriggersFn);
+    } else { state.phase = cont.targetPhase; events.push({ type: 'PHASE_CHANGE', phase: cont.targetPhase, turn: state.turn, active: seat }); }
+    return;
+  }
   if (cont.type !== 'RESUME_TAG_BATTLE') return;
   const ctx = state.battleContext;
   if (!ctx) return;
   const atkLoc = findTagFieldCard(state, ctx.attackerUid), oppB = state.teams[oppTeamOf(ctx.attackerPlayer)];
   if (ctx.attackNegated || !atkLoc || atkLoc.zone !== 'monsters' || !atkLoc.card.faceUp || atkLoc.card.position !== 'ATK') {
-    events.push({ type: 'ATTACK_CANCELLED', player: ctx.attackerPlayer, attackerUid: ctx.attackerUid });
+    events.push({ type: 'ATTACK_CANCELLED', player: ctx.attackerPlayer, attackerUid: ctx.attackerUid, reason: ctx.attackNegated ? 'EFFECT' : 'ATTACKER_LEFT' });
     state.battleContext = null;
     return;
   }
@@ -137,7 +150,7 @@ export function advanceTagTurn(state, events, openTriggersFn) {
       const m = b.monsters[i]; if (!m) continue;
       if (m.destroyAtEndPhase) { sendTagMonsterToGrave(state, t, i, events, 'EFFECT'); continue; }
       m.modifiers = (m.modifiers || []).filter((x) => shouldKeepModifierAtEndPhase(x, endingTeam));
-      m.attacked = false; m.attackedTargetUids = []; m.cannotAttackThisTurn = false;
+      m.attacked = false; m.attackedDirect = false; m.attackedTargetUids = []; m.cannotAttackThisTurn = false; m.battledThisTurn = false; m.effectsNegatedUntilEndOfTurn = false;
     }
   }
   state.handLevelReduction = {};

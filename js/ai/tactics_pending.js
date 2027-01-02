@@ -8,17 +8,11 @@ import { computeThreatScore, isWinconCard } from './memory.js';
 import { scoreExpansionPending } from './tactics_expansion.js';
 
 export function getCardOps(def) {
-  const ops = [];
-  for (const ef of def?.effects || []) {
-    for (const d of ef.do || []) ops.push(d);
-  }
-  return ops;
+  return (def?.effects || []).flatMap((ef) => ef.do || []);
 }
 
 export function isBuffSpellDef(def) {
-  if (!def || def.kind !== 'spell') return false;
-  if ((def.sub || []).includes('equip')) return true;
-  return getCardOps(def).some((d) => (d.op === 'modifyStat' && ((d.atk || 0) > 0 || (d.def || 0) > 0)) || (d.op === 'diceStatAll' && (d.sign ?? 1) > 0));
+  return Boolean(def && def.kind === 'spell' && ((def.sub || []).includes('equip') || getCardOps(def).some((d) => (d.op === 'modifyStat' && ((d.atk || 0) > 0 || (d.def || 0) > 0)) || (d.op === 'diceStatAll' && (d.sign ?? 1) > 0))));
 }
 
 export function isTempAtkBuffDef(def) {
@@ -265,6 +259,10 @@ export function scoreBattleCitySpecial(masked, aiIndex, action, def, oppInfo) {
       const hasAnswer = me.monsters.some((m) => m && m.faceUp && getEffectiveStats(masked, m).atk >= 3000)
         || me.spells.some((s) => s && !s.hidden && ['vong_kim_toa', 'banh_xe_luan_hoi', 'xich_am_hon', 'luu_day_ngoai_xam'].includes(s.id));
       return (oppInfo.bestAtk >= 2500 && hasAnswer) ? 1480 : -420;
+    }
+    if (hd?.id === 'hac_long_dien_anh') {
+      const weakHL = me.monsters.some((m) => m && getCardDef(m.id)?.series === 'hac_long' && getEffectiveStats(masked, m).atk < 2400);
+      return weakHL ? 1420 : -520;
     }
     return 1480 + (hd?.atk || 2400) * 0.2;
   }

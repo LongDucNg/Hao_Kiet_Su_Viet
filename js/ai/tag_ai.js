@@ -11,7 +11,7 @@ import { isWinconCard } from './memory.js';
 import { evaluateTagState, findTagLethalOrElimAction, getTagBoardSummary, scoreTagChainReaction } from './tag_eval.js';
 
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-const DRAW_FIRST = new Set(['chieu_hien_dai_si', 'hoi_the_lung_nhai', 'hieu_trieu_than_tuong', 'chieu_doi_do_thang_long']);
+const DRAW_FIRST = new Set(['chieu_hien_dai_si', 'hoi_the_lung_nhai', 'hieu_trieu_than_tuong', 'chieu_doi_do_thang_long', 'hac_long_linh_thi', 'hong_ngoc_phu']);
 const TAG_SEARCH_CFG = Object.freeze({
   easy: { beam: 1, depth: 0, budget: 0, timeMs: 10 },
   medium: { beam: 1, depth: 0, budget: 0, timeMs: 20 },
@@ -29,6 +29,7 @@ export function shouldAiYieldToHumanTeammate(state, aiSeat) {
 function findCardForAction(masked, seat, action) {
   const me = masked.players[seat], myB = masked.teams[teamOf(seat)];
   if (action.zone === 'hand') return me.hand.find((h) => h.uid === action.cardUid) || null;
+  if (action.zone === 'grave') return me.grave.find((g) => g.uid === action.cardUid) || null;
   if (action.zone === 'monsters') return myB.monsters.find((m) => m?.uid === action.cardUid) || null;
   if (action.zone === 'field') return myB.field?.uid === action.cardUid ? myB.field : null;
   return myB.spells.find((s) => s?.uid === action.cardUid) || null;
@@ -53,6 +54,7 @@ function scoreTagAction(masked, seat, action, tier) {
     }
     case 'SPECIAL_SUMMON_HAND': {
       const c = me.hand.find((h) => h.uid === action.cardUid), d = c ? getCardDef(c.id) : null;
+      if (d?.id === 'hac_long_dien_anh') return myB.monsters.some((m) => m && getCardDef(m.id)?.series === 'hac_long' && getTagEffectiveStats(masked, m).atk < 2400) ? 1360 : -460;
       return d?.id === 'cu_linh_hoa_nguc' ? (oppBestAtk >= 2500 ? 1320 : -360) : 1280 + (d?.atk || 2500) * 0.2;
     }
     case 'NORMAL_SUMMON': {
@@ -104,6 +106,8 @@ function scoreTagAction(masked, seat, action, tier) {
         const bestG = Math.max(0, ...masked.players.flatMap((pl) => pl.grave || []).map((g) => getCardDef(g.id)?.atk || 0));
         if (bestG <= 1500 && info.myMonCount >= 1 && info.oppBestAtk < info.myBestAtk) return -620;
       }
+      if (def.id === 'trung_rong_da_trach' || def.id === 'mot_doi_mot' || def.id === 'long_vuong_hoi_trieu' || def.id === 'long_hon_troi_day' || def.id === 'hac_long_tro_lai') return 1420;
+      if (def.id === 'phong_an_than_luc') return oppB.monsters.some((m) => m?.faceUp && !m.effectsNegatedUntilEndOfTurn && (getCardDef(m.id)?.sub || []).includes('effect')) ? 1340 : -620;
       if (def.id === 'ky_tich_dung_hop' || def.id === 'hoi_khi_dung_hop' || def.id === 'dung_hop_hao_khi' || (def.sub || []).includes('ritual')) return 1320;
       if (def.id === 'thien_kiem_phong_tran') return info.oppTotalMons > 0 ? 1280 : -360;
       if (def.id === 'xuc_xac_may_man') return (masked.turn <= 3 || masked.phase === 'M2' || info.myBestAtk === 0) ? -760 : 1080;
@@ -161,6 +165,11 @@ function scoreTagAction(masked, seat, action, tier) {
     case 'DISCARD_HAND_LIMIT': {
       const c = me.hand.find((h) => h.uid === action.cardUid), d = c ? getCardDef(c.id) : null;
       return d?.exodiaPiece || d?.divine ? -900 : 620 - (d?.atk || 1000) * 0.18;
+    }
+    case 'SELECT_SEARCH': {
+      const cand = (masked.pending?.candidates || []).find((c) => c.uid === action.cardUid), d = cand ? getCardDef(cand.id) : null;
+      if (!d) return 500;
+      return 620 + (cand.zone === 'deck' ? 240 : -100) + (d.atk || 1400) * 0.3;
     }
     default: return 500;
   }

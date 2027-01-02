@@ -3,6 +3,7 @@
 import { ARCHETYPE_POOLS, DIVINE_CARDS, UNIVERSAL_STAPLES, getCardDef, isDivineCard, isExtraDeckCard } from '../data/cards.js';
 import { ARCHETYPE_CORE_CARDS, SUPPORT_EXCLUDED_IDS } from '../data/archetype_cores.js';
 import { ARCHETYPE_LABELS } from '../data/taxonomy.js';
+import { deckSatisfiesMaterial, findMaterialCardIdForDeck } from './hac_long_rules.js';
 
 export const DECK_LIMITS = Object.freeze({
   mainMin: 40, mainMax: 60, extraMax: 15, sideMax: 15, maxCopies: 3, maxDivinePerDeck: 1
@@ -209,7 +210,10 @@ export function buildDeck({
   }
   for (const exId of [...new Set(deck.extra)]) {
     const mats = getCardDef(exId)?.materials || [];
-    for (const mId of mats) push('main', mId, mainCapBeforeStaples);
+    for (const mSpec of mats) {
+      const mId = findMaterialCardIdForDeck(mSpec, pool);
+      if (mId) push('main', mId, mainCapBeforeStaples);
+    }
   }
   const coreIds = ARCHETYPE_CORE_CARDS[archetypeId] || [];
   for (const id of coreIds) push('main', id, mainCapBeforeStaples);
@@ -279,7 +283,7 @@ export function buildDeck({
     const supExtras = (ARCHETYPE_POOLS[deck.supportArchetypeId] || []).filter((c) => isExtraDeckCard(c.id));
     for (const ex of supExtras) {
       if (deck.extra.length >= extraTarget) break;
-      const matsOk = (ex.materials || []).every((m) => mainSet.has(m));
+      const matsOk = (ex.materials || []).every((m) => deckSatisfiesMaterial(deck.main, m));
       if (matsOk && (ex.contactFusion || mainSet.has('dung_hop_hao_khi'))) push('extra', ex.id);
     }
   }

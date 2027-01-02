@@ -54,7 +54,8 @@ export function clearEndOfTurnModifiers(state, events = []) {
       if (monster.destroyAtEndPhase) { sendMonsterToGrave(state, p, slot, events, 'EFFECT'); continue; }
       if (Array.isArray(monster.modifiers)) monster.modifiers = monster.modifiers.filter((m) => shouldKeepModifierAtEndPhase(m, state.active));
       monster.cannotAttackThisTurn = false;
-      monster.attackedTargetUids = [];
+      monster.attackedDirect = false; monster.attackedTargetUids = [];
+      monster.battledThisTurn = false; monster.effectsNegatedUntilEndOfTurn = false;
     }
   }
   state.handLevelReduction = {};
@@ -87,7 +88,7 @@ function resetTurnFlags(state) {
   const activePlayer = state.players[state.active];
   activePlayer.normalSummonUsed = false;
   for (const monster of activePlayer.monsters) {
-    if (monster) { monster.attacked = false; monster.attackedTargetUids = []; monster.cannotAttackThisTurn = false; }
+    if (monster) { monster.attacked = false; monster.attackedDirect = false; monster.attackedTargetUids = []; monster.cannotAttackThisTurn = false; monster.battledThisTurn = false; }
   }
 }
 

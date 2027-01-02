@@ -1,4 +1,6 @@
-// Archetype: Hảo Hán Đỏ Đen (hao_han — 13 lá, lấy cảm hứng từ Jounouchi Battle City, dùng RNG có seed)
+// Archetype: Hảo Hán Đỏ Đen (hao_han — 33 lá: 13 gốc + 20 nhánh Hắc Long Dạ Trạch)
+
+import { HAO_HAN_HAC_LONG_CARDS } from './hao_han_hac_long.js';
 
 export const HAO_HAN_CARDS = Object.freeze([
   {
@@ -9,7 +11,7 @@ export const HAO_HAN_CARDS = Object.freeze([
   },
   {
     id: 'hac_long_da_trach', name: 'Hắc Long Dạ Trạch', kind: 'monster', sub: ['normal'],
-    element: 'hoa', tribe: ['than_thoai'], archetype: 'hao_han', level: 7, atk: 2400, def: 2000,
+    element: 'hoa', tribe: ['than_thoai'], archetype: 'hao_han', series: 'hac_long', level: 7, atk: 2400, def: 2000,
     art: 'assets/cards/hac_long_da_trach.jpg',
     text: 'Hắc long ẩn mình nơi đầm Dạ Trạch, mang ngọn lửa bất khuất và tiềm năng xoay chuyển cục diện.'
   },
@@ -97,5 +99,6 @@ export const HAO_HAN_CARDS = Object.freeze([
       { on: 'activate', speed: 1, target: { side: 'self', zone: 'monster', faceUp: true, tribes: ['xung_kich', 'nghia_quan', 'danh_tuong', 've_binh', 'ky_si', 'cam_quan'], count: 1 }, do: [{ op: 'equip', atk: 800 }] },
       { on: 'continuous', do: [{ op: 'modifyStat', scope: 'allElementMonsters', element: 'thuy', atk: -500 }] }
     ]
-  }
+  },
+  ...HAO_HAN_HAC_LONG_CARDS
 ]);

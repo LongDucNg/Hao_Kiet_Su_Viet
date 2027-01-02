@@ -42,6 +42,8 @@ import { registerTagSurrenderVoteTests } from './tag_surrender_vote.test.js';
 import { registerClockDiceScapegoatTests } from './clock_dice_scapegoat.test.js';
 import { registerActionPickerTests } from './action_picker.test.js';
 import { registerAiCompetitiveTests } from './ai_competitive.test.js';
+import { registerHacLong20Tests } from './hac_long_20.test.js';
+import { registerHacLong20BTests } from './hac_long_20b.test.js';
 
 const tests = [];
 
@@ -109,6 +111,8 @@ registerTagSurrenderVoteTests(test, assert);
 registerClockDiceScapegoatTests(test, assert);
 registerActionPickerTests(test, assert);
 registerAiCompetitiveTests(test, assert);
+registerHacLong20Tests(test, assert);
+registerHacLong20BTests(test, assert);
 
 export async function runAllTests() {
   const results = [];

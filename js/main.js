@@ -25,13 +25,14 @@ import { buildCardMenuActions, closeCardActionMenu, openCardActionMenu } from '.
 import { openDuplicateEquipPopup } from './ui/duel_ux.js';
 import { openSettingsDialog, renderChatDrawer, renderPostDuelModal, renderSurrenderModal } from './ui/chat_panel.js';
 import { renderMenuScreen, renderZoneModal, updateHubAccountBtn } from './ui/menu.js';
+import { openGraveInspectorModal } from './ui/grave_picker.js';
 import { buildSearchCardMap, findVisibleCardByUid, formatMatchScore, pickOpponentLineKey, renderMatchModal } from './ui/match_ui.js';
 import { createAuthFlow } from './ui/auth_ui.js';
 import { createOnlineController } from './ui/online_ui.js';
 import { createScreenFlows } from './ui/screen_flows.js';
 import { createTagDuelController } from './ui/tag_lobby.js';
 import { playExodiaFullSequence } from './ui/exodia_fx.js';
-const MAX_LOG = 60, TEST_HAND = 9, AI_THINK_MS = 950, MATCH_DELAY_MS = 2350, $ = (id) => document.getElementById(id);
+const MAX_LOG = 160, TEST_HAND = 9, AI_THINK_MS = 950, MATCH_DELAY_MS = 2350, $ = (id) => document.getElementById(id);
 const hiddenMsg = () => tr('Lá bài đang úp của đối thủ — không thể xem chi tiết.', 'Opponent face-down card — details hidden.');
 const screens = { menu: $('screen-menu'), deck: $('screen-deck'), coin: $('screen-coin'), tutorial: $('screen-tutorial'), duel: $('screen-duel'), tag: $('screen-tag') };
 const ui = collectDuelUiRefs();
@@ -41,7 +42,7 @@ const applyCosmetics = () => { document.body?.classList.toggle('reduce-motion', 
 setLang(profile.lang); applyCosmetics();
 const audio = createAudioController(profile.audio), aiWorker = createAiWorkerClient();
 let eventHistory = [], selectedCardUid = null, selectedHidden = false, selectedAttackerUid = null, matchState = null, lastRewards = [], lastMatchWinner = null, aiTimer = null, aiThinking = false, matchModalTimer = null, clockTimer = null;
-let aiTurnToken = 0, currentLineKey = 'intro', aiSideSwappedForGame = 0, lastOnlineTurn = 0, lastDuelActive = -1, sandboxDeckId = '', duelStatusText = '', turnClock = createTurnClock(), chatOpen = false, logOpen = false, unreadChat = 0, chatMessages = [];
+let aiTurnToken = 0, currentLineKey = 'intro', aiSideSwappedForGame = 0, lastOnlineTurn = 0, lastDuelActive = -1, sandboxDeckId = '', duelStatusText = '', turnClock = createTurnClock(), chatOpen = false, logOpen = false, unreadChat = 0, chatMessages = [], openGraveTab = null;
 const animQueue = createAnimationQueue({ getUi: () => ui, getReduceMotion: () => Boolean(profile.reduceMotion), getSpeed: () => profile.animSpeed || 1, getAudioSettings: () => audio.getSettings(), onExodiaWin: (opts) => playExodiaFullSequence(opts), onAutoInspect: (cardId) => { const d = getCardDef(cardId); if (d) renderCardDetail(ui.cardDetailScroll, d, {}); }, onLockChange: (locked) => { screens.duel?.classList.toggle('arena-locked', locked); ui.btnAnimSkip?.classList.toggle('hidden', !locked); } });
 const authFlow = createAuthFlow({ modalEl: ui.zoneModal, getProfile: () => profile, getUnlockedSummary, onProfileMerged: (merged) => { profile = merged; saveProfile(profile); applyCosmetics(); if (currentScreen === 'menu') renderMenuContent(); }, onAuthChanged: (user) => { if (user) tagDuel.retryPendingInvite(); if (currentScreen === 'menu') { if (!updateHubAccountBtn(screens.menu, user, () => authFlow.openModal('login'))) renderMenuContent(); online.refreshIfOpen(); } else if (currentScreen === 'duel') renderDuel(); } });
 const persistProfile = (p) => { profile = p; saveProfile(p); authFlow.syncProfile(p); };
@@ -66,7 +67,7 @@ const online = createOnlineController({
   }
 });
 const flows = createScreenFlows({ screens, getProfile: () => profile, setProfile: (p) => { profile = p; }, saveProfile: persistProfile, showScreen, onBackMenu: () => openMenu(), onToggleLang: () => handleToggleLang(), onLaunchFromCoin: (starter) => launchDuel(starter, START_HAND), nextSeed: () => createRandomSeed() });
-const tagDuel = createTagDuelController({ screenEl: screens.tag, modalEl: ui.zoneModal, chatDrawerEl: ui.chatDrawer, cardActionMenuEl: ui.cardActionMenu, getProfile: () => profile, getPlayerName: () => authFlow.getDisplayName() || '', getAuthUser: () => authFlow.getUser(), onOpenAuth: (after) => authFlow.openModal('login', after), onOpenDeckBuilder: () => { clearTimers(); online.close(); ui.zoneModal?.classList.add('hidden'); flows.openDeckBuilder('edit', '', null, null, true); }, audio, onSaveAudio: (p) => { profile = saveAudioSettings(profile, p); }, onSavePref: (p) => { profile = saveUiPreferences(profile, p); }, onToggleLang: handleToggleLang, onToggleReduceMotion: () => { profile = saveUiPreferences(profile, { reduceMotion: !profile.reduceMotion }); applyCosmetics(); }, onBackMenu: () => openMenu(), onShowTagScreen: () => showScreen('tag') });
+const tagDuel = createTagDuelController({ screenEl: screens.tag, modalEl: ui.zoneModal, chatDrawerEl: ui.chatDrawer, cardActionMenuEl: ui.cardActionMenu, getProfile: () => profile, getPlayerName: () => authFlow.getDisplayName() || '', getAuthUser: () => authFlow.getUser(), onOpenAuth: (after) => authFlow.openModal('login', after), onOpenDeckBuilder: () => { clearTimers(); online.close(); ui.zoneModal?.classList.add('hidden'); flows.openDeckBuilder('edit', '', null, tagDuel.hasActiveRoom() ? (saved) => { if (saved) persistProfile({ ...profile, onlineDeck: saved, deck: saved }); openMenu(true); tagDuel.syncDeckAndOpenLobby(); } : null, true); }, audio, onSaveAudio: (p) => { profile = saveAudioSettings(profile, p); }, onSavePref: (p) => { profile = saveUiPreferences(profile, p); }, onToggleLang: handleToggleLang, onToggleReduceMotion: () => { profile = saveUiPreferences(profile, { reduceMotion: !profile.reduceMotion }); applyCosmetics(); }, onBackMenu: (keepRoom = false) => openMenu(keepRoom), onShowTagScreen: () => showScreen('tag') });
 const isAiDuelActive = () => duelMode === 'ai' && Boolean(currentOpponent);
 function clearTimers() {
   if (aiTimer !== null) { clearTimeout(aiTimer); aiTimer = null; } if (matchModalTimer !== null) { clearTimeout(matchModalTimer); matchModalTimer = null; }
@@ -115,7 +116,7 @@ function renderMenuContent() {
     onToggleFullscreen: () => { if (!document.fullscreenElement) document.documentElement?.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.().catch(() => {}); setTimeout(renderMenuContent, 120); }
   });
 }
-function openMenu() { setActiveDuelAutoResume(false); setActiveTagDuelAutoResume(false); clearTimers(); online.close(false); tagDuel.stop(); lastOnlineTurn = 0; chatOpen = false; logOpen = false; [ui.chatDrawer, ui.logDrawer, ui.promptPanel, ui.promptStripDock, ui.zoneModal].forEach((n) => n?.classList.add('hidden')); showScreen('menu'); renderMenuContent(); }
+function openMenu(keepTag = false) { setActiveDuelAutoResume(false); setActiveTagDuelAutoResume(false); clearTimers(); online.close(false); if (!keepTag) tagDuel.stop(); lastOnlineTurn = 0; chatOpen = false; logOpen = false; [ui.chatDrawer, ui.logDrawer, ui.promptPanel, ui.promptStripDock, ...(keepTag ? [] : [ui.zoneModal])].forEach((n) => n?.classList.add('hidden')); showScreen('menu'); renderMenuContent(); }
 
 function startCoinFlow(mode, opponent, keepMatch = false) {
   clearTimers(); online.close(); ui.zoneModal?.classList.add('hidden'); duelMode = mode; currentOpponent = opponent; currentLineKey = 'intro';
@@ -216,6 +217,7 @@ function renderDuel(recentEvents = []) {
 
   renderRightUtilityRail(ui, { chainOn: isChainToggleOn(viewState, viewer), unreadChat, chatOpen, logOpen, animSpeed: profile.animSpeed || 1, animBusy: animQueue.isBusy(), canSurrender: viewState.winner === null });
   updateInspector(viewState, viewer, selectedCardUid, selectedHidden, searchCardMap); renderChatPanel();
+  if (openGraveTab && ui.zoneModal && !ui.zoneModal.classList.contains('hidden') && ui.zoneModal.querySelector?.('.zone-modal-box')) openZoneModal(openGraveTab);
   const playDone = recentEvents.length > 0 ? (audio.playEventsAudio(recentEvents, viewer), animQueue.enqueue(recentEvents, viewer)) : Promise.resolve();
   playDone.catch(() => {}).then(() => { if (currentScreen !== 'duel') return; const ctx = getDuelContext(), cur = ctx.isOnline ? ctx.ov?.state : (gameState ? maskStateForPlayer(gameState, viewer) : null); const who = cur?.pending?.player === viewer ? tr('Bạn', 'You') : (isAi && getOpponentDisplay(currentOpponent)?.name) || tr('Đối thủ', 'Opponent'); syncChancePendingOverlays(cur, viewer, { rollerLabel: who, canInteract: !isAiTurn, onTriggerRoll: () => dispatchAction({ type: 'ROLL_DICE', player: viewer }), onChooseCoin: (call) => dispatchAction({ type: 'FLIP_COIN', player: viewer, call }) }); });
   if (isAiTurn && !aiThinking) {
@@ -247,10 +249,11 @@ function dispatchAction(action) {
 }
 function openZoneModal(zone) {
   const { ov, isOnline, st, seat } = getDuelContext(); if (!st) return;
-  const vs = isOnline ? ov.state : maskStateForPlayer(st, seat), isExtra = zone === 'extra' || zone === 'oppExtra', idx = zone === 'oppGrave' || zone === 'oppExtra' ? 1 - seat : seat;
-  const raw = isExtra ? (vs.players[idx]?.extra || []) : (vs.players[idx]?.grave || []), cards = isExtra ? raw : raw.slice().reverse(), searchMap = buildSearchCardMap(vs, seat);
-  const titles = { extra: tr('Bộ bài Phụ của bạn (Dung hợp)', 'Your Extra Deck (Fusion)'), oppExtra: tr('Bộ bài Phụ của đối thủ', 'Opponent Extra Deck'), oppGrave: tr('Mộ bài của đối thủ', 'Opponent Graveyard'), grave: tr('Mộ bài của bạn', 'Your Graveyard') };
-  renderZoneModal(ui.zoneModal, titles[zone] || titles.grave, cards, { onInspect: (uid) => { selectedHidden = false; selectedCardUid = uid; updateInspector(vs, seat, uid, false, searchMap); } });
+  const vs = isOnline ? ov.state : maskStateForPlayer(st, seat), isExtra = zone === 'extra' || zone === 'oppExtra', searchMap = buildSearchCardMap(vs, seat);
+  const onInspect = (uid) => { selectedHidden = false; selectedCardUid = uid; updateInspector(vs, seat, uid, false, searchMap); };
+  if (!isExtra) { openGraveTab = zone === 'oppGrave' ? 'oppGrave' : 'grave'; openGraveInspectorModal(ui.zoneModal, { viewState: vs, viewer: seat, is2v2: false, initialTab: openGraveTab, activeCardUid: selectedCardUid, onTabChange: (id) => { openGraveTab = id; }, onClose: () => { openGraveTab = null; }, onInspect }); return; }
+  openGraveTab = null;
+  renderZoneModal(ui.zoneModal, zone === 'oppExtra' ? tr('Bộ bài Phụ của đối thủ', 'Opponent Extra Deck') : tr('Bộ bài Phụ của bạn (Dung hợp)', 'Your Extra Deck (Fusion)'), vs.players[zone === 'oppExtra' ? 1 - seat : seat]?.extra || [], { onInspect });
 }
 const renderChatPanel = () => renderChatDrawer(ui.chatDrawer, { open: chatOpen, messages: chatMessages, onlineMode: duelMode === 'online' }, { onClose: () => { chatOpen = false; renderChatPanel(); syncUtilityRail(); }, onSend: (text) => { if (duelMode === 'online' && online.getSession()) online.sendChat(text); else { chatMessages.push({ sender: tr('Bạn', 'You'), text, isSelf: true }); renderChatPanel(); } } });
 function handleToggleLang() {
@@ -283,15 +286,12 @@ bindDuelGlobalEvents(ui, {
   onEscape: () => {
     closeCardActionMenu(ui.cardActionMenu);
     if (chatOpen || logOpen) { chatOpen = false; logOpen = false; ui.chatDrawer?.classList.add('hidden'); ui.logDrawer?.classList.add('hidden'); syncUtilityRail(); }
-    if (ui.zoneModal && !ui.zoneModal.classList.contains('hidden') && !ui.zoneModal.querySelector('.match-modal-box, .rps-modal-box')) { if (currentScreen === 'menu') online.close(false); ui.zoneModal.classList.add('hidden'); }
+    if (ui.zoneModal && !ui.zoneModal.classList.contains('hidden') && !ui.zoneModal.querySelector('.match-modal-box, .rps-modal-box')) { if (currentScreen === 'menu') online.close(false); openGraveTab = null; ui.zoneModal.classList.add('hidden'); }
   },
   onOutsideClick: () => closeCardActionMenu(ui.cardActionMenu)
 });
 bindAudioControls(audio, ui, (p) => { profile = saveAudioSettings(profile, p); });
 bindMobileArenaScaling(screens.duel, ui); initGlobalMotion();
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', () => { if (currentScreen === 'duel' && duelMode !== 'online' && gameState?.winner === null) persistDuel(true); else if (currentScreen === 'tag') tagDuel.saveBeforeUnload(); });
-if (!tagDuel.tryAutoJoinFromUrl() && !online.tryAutoJoinFromUrl() && !tagDuel.tryAutoResumeOfflineTag()) {
-  const auto1v1 = loadActiveDuel();
-  if (auto1v1?.resumeOnBoot) { restoreSavedDuel(auto1v1); showScreen('duel'); startClockTicker(); renderDuel(); } else openMenu();
-}
+if (!tagDuel.tryAutoJoinFromUrl() && !online.tryAutoJoinFromUrl() && !tagDuel.tryAutoResumeOfflineTag()) { const a1 = loadActiveDuel(); if (a1?.resumeOnBoot) { restoreSavedDuel(a1); showScreen('duel'); startClockTicker(); renderDuel(); } else openMenu(); }
 setTimeout(() => authFlow.init(), 420);

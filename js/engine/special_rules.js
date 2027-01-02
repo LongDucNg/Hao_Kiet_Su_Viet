@@ -4,6 +4,7 @@ import { getCardDef } from '../data/cards.js';
 import { shuffleArray } from './rng.js';
 import { banishCard, checkVictoryByLP, findMonsterSlot, sendMonsterToGrave } from './state.js';
 import { DESTINY_SEQ, isTrapLocked, triggerCoffinSellers } from './board_hooks.js';
+import { matchesNormalizedFilter } from './effect_schema.js';
 
 export function advanceDestinyBoardOnEndPhase(state, endingTurnPlayer, events) {
   if (state.winner !== null || isTrapLocked(state)) return;
@@ -147,6 +148,12 @@ export function getSpecialHandSummonActions(state, playerIndex) {
       if (findGraveBanishCandidates(pl, def.summonBanishGrave).length >= (def.summonBanishGrave.count || 1)) {
         actions.push({ type: 'SPECIAL_SUMMON_HAND', player: playerIndex, cardUid: card.uid });
       }
+    } else if (def.summonTributeFilter) {
+      const optKey = `${playerIndex}:${def.id}:specialHand`;
+      if (def.summonOncePerTurn && (state.usedEffectsThisTurn || []).includes(optKey)) continue;
+      if (pl.monsters.some((m) => m && !m.cannotTributeForSummon && matchesNormalizedFilter(getCardDef(m.id), def.summonTributeFilter))) {
+        actions.push({ type: 'SPECIAL_SUMMON_HAND', player: playerIndex, cardUid: card.uid });
+      }
     } else if (Number.isFinite(def.summonTributeOpp) && def.summonTributeOpp > 0) {
       if (!pl.normalSummonUsed && opp.monsters.filter(Boolean).length >= def.summonTributeOpp) {
         actions.push({ type: 'SPECIAL_SUMMON_HAND', player: playerIndex, cardUid: card.uid });
@@ -173,6 +180,15 @@ export function handleSpecialHandSummon(state, action, events) {
   if (hIdx === -1) throw new Error('Không tìm thấy lá bài trên tay.');
   const card = pl.hand[hIdx];
   const def = getCardDef(card.id);
+
+  if (def.summonTributeFilter) {
+    state.pending = {
+      type: 'SELECT_TRIBUTE', player: action.player, cardUid: card.uid, mode: 'SPECIAL_HAND',
+      required: 1, tributeFilter: def.summonTributeFilter, selectedUids: []
+    };
+    events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
+    return null;
+  }
 
   if (Number.isFinite(def.summonTributeOpp) && def.summonTributeOpp > 0) {
     state.pending = {

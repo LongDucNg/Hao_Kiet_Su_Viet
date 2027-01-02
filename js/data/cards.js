@@ -1,4 +1,4 @@
-// Tổng hợp toàn bộ 208 lá bài Hào Kiệt Sử Việt (18 ARCHETYPE_POOLS + 15 UNIVERSAL_STAPLES + 4 DIVINE_CARDS)
+// Tổng hợp toàn bộ 228 lá bài Hào Kiệt Sử Việt (18 ARCHETYPE_POOLS + 15 UNIVERSAL_STAPLES + 4 DIVINE_CARDS)
 
 import { LAM_SON_CARDS } from './archetypes/lam_son.js';
 import { DONG_A_CARDS } from './archetypes/dong_a.js';
@@ -51,7 +51,8 @@ export const ARCHETYPE_POOLS = Object.freeze({
 });
 
 export const ARCHETYPE_RELATED_CARDS = Object.freeze({
-  ngu_hanh_than_tuong: ['dung_hop_hao_khi']
+  ngu_hanh_than_tuong: ['dung_hop_hao_khi'],
+  hao_han: ['dung_hop_hao_khi']
 });
 
 // 23 lá mới đợt mở rộng (1 Đa Dụng + 22 Archetype): không tự thêm vào bộ bài mẫu (PRESET_DECKS)

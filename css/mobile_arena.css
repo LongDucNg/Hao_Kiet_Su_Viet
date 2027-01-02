@@ -13,16 +13,16 @@
 
 .duel-immersive.is-mobile-stage .duel-stage-viewport {
   display: block; position: relative;
-  width: calc(1180px * var(--arena-scale, 0.33));
-  height: calc(690px * var(--arena-scale, 0.33));
+  width: calc(1260px * var(--arena-scale, 0.31));
+  height: calc(690px * var(--arena-scale, 0.31));
   overflow: visible;
 }
 
 .duel-immersive.is-mobile-stage .duel-arena-grid {
-  width: 1180px; height: 690px; padding: 0.34rem 0.45rem; gap: 0.44rem;
-  display: grid; grid-template-columns: 244px 48px minmax(0, 1fr) 76px;
+  width: 1260px; height: 690px; padding: 0.34rem 0.45rem; gap: 0.44rem;
+  display: grid; grid-template-columns: 234px 46px minmax(0, 1fr) 198px;
   align-items: stretch; transform-origin: top left;
-  transform: scale(var(--arena-scale, 0.33));
+  transform: scale(var(--arena-scale, 0.31));
 }
 
 .duel-immersive.is-mobile-stage .left-hud-column {
@@ -77,13 +77,15 @@
 .duel-immersive.is-mobile-stage .quick-action-bar { position: static; }
 
 .duel-immersive.is-mobile-stage .right-utility-rail {
-  height: 100%; flex-direction: column; justify-content: center; padding: 0; order: 0;
+  height: 100%; flex-direction: column; justify-content: flex-start; padding: 0; order: 0;
 }
-.duel-immersive.is-mobile-stage .rail-top-icons, .duel-immersive.is-mobile-stage .rail-match-tag { display: none; }
-.duel-immersive.is-mobile-stage .rail-mid-orb { flex: 1 1 0; display: grid; place-items: center; }
-.duel-immersive.is-mobile-stage .chain-orb-btn { width: 68px; height: 68px; }
-.duel-immersive.is-mobile-stage .rail-anim-controls { display: flex; margin-bottom: 0.35rem; }
-.duel-immersive.is-mobile-stage.is-portrait .duel-arena-grid { grid-template-columns: 162px 46px minmax(0, 1fr) 74px; }
+.duel-immersive.is-mobile-stage .rail-top-icons, .duel-immersive.is-mobile-stage .rail-match-tag, .duel-immersive.is-mobile-stage .solo-right-hud .tag-ctrl-sep { display: none; }
+.duel-immersive.is-mobile-stage .solo-right-hud .tag-ctrl-dock { padding: 0.42rem; gap: 0.36rem; }
+.duel-immersive.is-mobile-stage .solo-right-hud .tag-ctrl-foot { border-top: 0; padding-top: 0; }
+.duel-immersive.is-mobile-stage .rail-mid-orb { flex: 0 0 auto; display: grid; place-items: center; }
+.duel-immersive.is-mobile-stage .chain-orb-btn { width: 66px; height: 66px; }
+.duel-immersive.is-mobile-stage .rail-anim-controls { display: flex; margin-bottom: 0; }
+.duel-immersive.is-mobile-stage.is-portrait .duel-arena-grid { grid-template-columns: 162px 46px minmax(0, 1fr) 186px; }
 .duel-immersive.is-mobile-stage.is-portrait .left-hud-column .scroll-viewer { display: none; }
 .duel-immersive.is-mobile-stage.is-portrait .left-hud-column { justify-content: space-between; }
 

@@ -79,9 +79,9 @@ export function getSummonLegalActions(state, playerIndex) {
   if (!player.normalSummonUsed) {
     for (const card of player.hand) {
       const def = getCardDef(card.id);
-      if (!isNormalSummonableMonster(def) || !canSummonWithTributes(state, playerIndex, def, false)) continue;
-      if (!summonLocked) actions.push({ type: 'NORMAL_SUMMON', player: playerIndex, cardUid: card.uid });
-      actions.push({ type: 'NORMAL_SET', player: playerIndex, cardUid: card.uid });
+      if (!isNormalSummonableMonster(def)) continue;
+      if (!summonLocked && canSummonWithTributes(state, playerIndex, def, false, false)) actions.push({ type: 'NORMAL_SUMMON', player: playerIndex, cardUid: card.uid });
+      if (canSummonWithTributes(state, playerIndex, def, false, true)) actions.push({ type: 'NORMAL_SET', player: playerIndex, cardUid: card.uid });
     }
   }
 
@@ -125,6 +125,7 @@ function placeNormalMonster(state, playerIndex, cardUid, mode, events, isTribute
   player.normalSummonUsed = true;
 
   const tributed = (state.pendingTributedCards || []).splice(0);
+  const f2g = (state.pendingFieldToGraveTriggers || []).splice(0);
   if (isSummon) {
     markMonsterSummonedThisTurn(state, playerIndex);
     events.push({ type: 'MONSTER_SUMMONED', player: playerIndex, slot, cardUid: card.uid, cardId: card.id, method: isTributeSummon ? 'TRIBUTE' : 'NORMAL', position: 'ATK' });
@@ -133,10 +134,12 @@ function placeNormalMonster(state, playerIndex, cardUid, mode, events, isTribute
     const trigs = [...collectEventTriggers(state, 'normalSummon', ctx), ...collectEventTriggers(state, 'oppSummon', ctx)];
     if (isTributeSummon) trigs.push(...collectEventTriggers(state, 'tributeSummon', ctx));
     if (tributed.length > 0) trigs.push(...collectEventTriggers(state, 'tributed', { tributedCards: tributed }));
+    if (f2g.length > 0) trigs.push(...collectEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: f2g }));
     openCombinedTriggersWindow(state, trigs, playerIndex, ctx, events, true);
   } else {
     events.push({ type: 'CARD_SET', player: playerIndex, zone: 'monsters', slot, cardUid: card.uid, cardId: card.id });
-    if (tributed.length > 0) openCombinedTriggersWindow(state, collectEventTriggers(state, 'tributed', { tributedCards: tributed }), playerIndex, {}, events, false);
+    const trigs = [...(tributed.length ? collectEventTriggers(state, 'tributed', { tributedCards: tributed }) : []), ...(f2g.length ? collectEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: f2g }) : [])];
+    if (trigs.length > 0) openCombinedTriggersWindow(state, trigs, playerIndex, {}, events, false);
   }
 }
 
@@ -179,7 +182,7 @@ export function handleNormalSummonOrSet(state, action, events) {
 
   const def = getCardDef(card.id);
   const mode = action.type === 'NORMAL_SUMMON' ? 'SUMMON' : 'SET';
-  const required = getRequiredTributesForState(state, action.player, def);
+  const required = getRequiredTributesForState(state, action.player, def, mode === 'SET');
 
   if (required === 0) {
     placeNormalMonster(state, action.player, card.uid, mode, events);
@@ -222,6 +225,19 @@ export function handleSelectTribute(state, action, events) {
   const { player: pIdx, cardUid, mode } = pending;
   state.pending = null;
   events.push({ type: 'PENDING_CLEARED', reason: 'SELECT_TRIBUTE' });
+  if (mode === 'SPECIAL_HAND') {
+    const hi = player.hand.findIndex((c) => c.uid === cardUid), [sc] = player.hand.splice(hi, 1), def = getCardDef(sc.id);
+    if (def?.summonOncePerTurn) (state.usedEffectsThisTurn ||= []).push(`${pIdx}:${sc.id}:specialHand`);
+    const slot = findEmptyMonsterSlot(player);
+    Object.assign(sc, { faceUp: true, position: 'ATK', summonTurn: state.turn, setTurn: null, properlySummoned: true, attacked: false, cannotAttackThisTurn: false, positionChangedTurn: null, equips: [], modifiers: [] });
+    player.monsters[slot] = sc; markMonsterSummonedThisTurn(state, pIdx);
+    events.push({ type: 'MONSTER_SUMMONED', player: pIdx, slot, cardUid: sc.uid, cardId: sc.id, method: 'SPECIAL', from: 'hand', position: 'ATK' });
+    const ctx = { event: 'SUMMON', summonKind: 'special', summonPlayer: pIdx, summonedUid: sc.uid, summonedAtk: getEffectiveStats(state, sc).atk, sourceUid: sc.uid };
+    const trib = (state.pendingTributedCards || []).splice(0), f2g = (state.pendingFieldToGraveTriggers || []).splice(0);
+    const trigs = [...collectEventTriggers(state, 'specialSummon', ctx), ...collectEventTriggers(state, 'oppSummon', ctx), ...(trib.length ? collectEventTriggers(state, 'tributed', { tributedCards: trib }) : []), ...(f2g.length ? collectEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: f2g }) : [])];
+    openCombinedTriggersWindow(state, trigs, pIdx, ctx, events, true);
+    return;
+  }
   placeNormalMonster(state, pIdx, cardUid, mode, events, true);
 }
 

@@ -23,12 +23,14 @@ export function buildCardMenuActions(cardUid, legalActions, ctx = {}) {
       add('SUMMON', req > 0 ? tr(`Triệu hồi (Hiến ${req})`, `Tribute Summon (${req})`) : tr('Triệu hồi', 'Summon'), 'btn btn-gold', act);
     } else if (act.type === 'NORMAL_SET' && act.cardUid === cardUid) {
       const def = getCardDef(ctx.cardId);
-      const req = def?.kind === 'monster' ? (ctx.state ? getRequiredTributesForState(ctx.state, ctx.player, def) : getRequiredTributes(def)) : 0;
+      const req = def?.kind === 'monster' ? (ctx.state ? getRequiredTributesForState(ctx.state, ctx.player, def, true) : getRequiredTributes(def)) : 0;
       add('SET_MON', req > 0 ? tr(`Úp thủ (Hiến ${req})`, `Tribute Set (${req})`) : tr('Úp thủ', 'Set DEF'), 'btn btn-bronze', act);
     } else if (act.type === 'SET_SPELL_TRAP' && act.cardUid === cardUid) {
       add('SET_ST', tr('Úp Phép/Bẫy', 'Set Spell/Trap'), 'btn btn-bronze', act);
     } else if (act.type === 'ACTIVATE_EFFECT' && act.cardUid === cardUid) {
-      add(`ACT_${act.effectIndex}`, tr('Kích hoạt hiệu ứng', 'Activate Effect'), 'btn btn-gold', act);
+      const def = getCardDef(ctx.cardId), eff = (def?.effects || [])[act.effectIndex];
+      const lbl = eff?.labelVi ? tr(eff.labelVi, eff.labelEn || eff.labelVi) : tr('Kích hoạt hiệu ứng', 'Activate Effect');
+      add(`ACT_${act.effectIndex}`, lbl, 'btn btn-gold', act);
     } else if (act.type === 'FLIP_SUMMON' && act.cardUid === cardUid) {
       add('FLIP', tr('Triệu hồi Lật', 'Flip Summon'), 'btn btn-gold', act);
     } else if (act.type === 'CHANGE_POSITION' && act.cardUid === cardUid) {

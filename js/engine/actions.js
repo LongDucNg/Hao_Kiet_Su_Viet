@@ -30,6 +30,8 @@ function runContinuation(state, events) {
       enterMain1(state, events);
     } else if (cont.type === 'RESUME_BATTLE_DAMAGE') {
       resumeBattleAfterChain(state, events);
+    } else if (cont.type === 'CHANGE_PHASE_AFTER_BP') {
+      if (enterPhase(state, cont.targetPhase, events)) runStandbyAndContinue(state, events);
     }
   }
 }
@@ -188,9 +190,18 @@ export function applyAction(state, action) {
         events.push({ type: 'GAME_OVER', winner, reason: 'SURRENDER' });
         break;
       }
-      case 'CHANGE_PHASE':
+      case 'CHANGE_PHASE': {
+        if (nextState.phase === 'BP' && effectiveAction.phase !== 'BP') {
+          const bpTrigs = collectEventTriggers(nextState, 'endOfBattlePhase', { event: 'END_OF_BATTLE' });
+          if (bpTrigs.length > 0) {
+            nextState.continuation = { type: 'CHANGE_PHASE_AFTER_BP', targetPhase: effectiveAction.phase };
+            openCombinedTriggersWindow(nextState, bpTrigs, effectiveAction.player, { event: 'END_OF_BATTLE' }, events, false);
+            break;
+          }
+        }
         if (enterPhase(nextState, effectiveAction.phase, events)) runStandbyAndContinue(nextState, events);
         break;
+      }
       case 'SELECT_DISCARD':
         if (handleHandLimitDiscard(nextState, effectiveAction, events)) runStandbyAndContinue(nextState, events);
         break;
@@ -217,9 +228,10 @@ export function applyAction(state, action) {
           : handleSpecialHandSummon(nextState, effectiveAction, events);
         if (res?.card) {
           const ctx = { event: 'SUMMON', summonKind: 'special', summonPlayer: res.controller, summonedUid: res.card.uid, summonedAtk: getEffectiveStats(nextState, res.card).atk, sourceUid: res.card.uid };
-          const trib = (nextState.pendingTributedCards || []).splice(0);
+          const trib = (nextState.pendingTributedCards || []).splice(0), f2g = (nextState.pendingFieldToGraveTriggers || []).splice(0);
           const trigs = [...collectEventTriggers(nextState, 'specialSummon', ctx), ...collectEventTriggers(nextState, 'oppSummon', ctx)];
           if (trib.length > 0) trigs.push(...collectEventTriggers(nextState, 'tributed', { tributedCards: trib }));
+          if (f2g.length > 0) trigs.push(...collectEventTriggers(nextState, 'fieldToGrave', { fieldToGraveCards: f2g }));
           openCombinedTriggersWindow(nextState, trigs, res.controller, ctx, events, true);
         }
         break;

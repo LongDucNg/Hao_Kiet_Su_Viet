@@ -96,67 +96,85 @@ export function renderOpponentBanner(container, opponent, lineText) {
 
 export function renderZoneModal(modalEl, title, cards, handlers = {}) {
   if (!modalEl) return;
-  const list = Array.isArray(cards) ? cards : [];
-  const visibleItems = list.map((c, idx) => ({ card: c, idx, def: !c?.hidden ? getCardDef(c.id) : null }));
-  const hasOnlyHidden = list.length > 0 && visibleItems.every((x) => !x.def);
-  const firstVisible = visibleItems.find((x) => x.def) || null;
+  const tabs = Array.isArray(handlers.tabs) && handlers.tabs.length > 0 ? handlers.tabs : null;
+  let activeTab = tabs ? (tabs.find((t) => t.id === handlers.activeTabId) || tabs[0]) : null;
+  let currentUid = handlers.activeCardUid || null;
 
-  let bodyHtml = '';
-  if (list.length === 0) {
-    bodyHtml = `<p class="muted zone-empty-note">${tr('Hiện chưa có lá bài nào trong khu vực này.', 'There are no cards in this zone yet.')}</p>`;
-  } else if (hasOnlyHidden) {
-    const backs = list.map(() => `<div class="zone-card-hidden" aria-hidden="true">${createCardBackSvg('extra', 'zone-hidden-svg')}</div>`).join('');
-    bodyHtml = `<p class="muted zone-secret-note">${tr('Bộ bài Phụ của đối thủ đang úp bí mật — chỉ hiển thị số lượng lá.', 'Opponent Extra Deck is face-down — only the card count is public.')}</p><div class="zone-card-grid">${backs}</div>`;
-  } else {
-    const tiles = visibleItems.map(({ card, def }) => {
-      if (!def) return '';
-      return `<button type="button" class="zone-card-tile ${getCardFrameClass(def)}" data-uid="${escapeHtml(card.uid)}" data-card-id="${escapeHtml(def.id)}">${renderMiniCardHtml(def, { showStats: true, showMeta: true })}</button>`;
-    }).join('');
-    bodyHtml = `<div class="zone-card-grid">${tiles}</div><div class="zone-preview-bar" id="zone-preview-bar"></div>`;
-  }
+  const paint = () => {
+    const list = Array.isArray(activeTab ? activeTab.cards : cards) ? (activeTab ? activeTab.cards : cards) : [];
+    const curTitle = activeTab ? `${title} · ${activeTab.label}` : title;
+    const visibleItems = list.map((c, idx) => ({ card: c, idx, def: !c?.hidden ? getCardDef(c.id) : null }));
+    const hasOnlyHidden = list.length > 0 && visibleItems.every((x) => !x.def);
+    const activeItem = (currentUid && visibleItems.find((x) => x.def && x.card?.uid === currentUid)) || visibleItems.find((x) => x.def) || null;
+    const tabsHtml = tabs
+      ? `<div class="zone-modal-tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" aria-selected="${t.id === activeTab.id}" class="zone-tab-btn${t.id === activeTab.id ? ' active' : ''}${t.tone ? ` is-${escapeHtml(t.tone)}` : ''}" data-zone-tab="${escapeHtml(t.id)}"><span>${escapeHtml(t.label)}</span><span class="zone-tab-cnt">${t.count ?? t.cards?.length ?? 0}</span></button>`).join('')}</div>`
+      : '';
 
-  modalEl.classList.remove('hidden');
-  modalEl.innerHTML = `
-    <div class="modal-box imperial-panel zone-modal-box" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-      <div class="modal-head"><h2>${escapeHtml(title)} (${list.length})</h2><button type="button" class="btn btn-bronze" data-modal-close="1" aria-label="${tr('Đóng', 'Close')}">×</button></div>
-      ${bodyHtml}
-      <div class="modal-foot"><button type="button" class="btn btn-gold" data-modal-close="1">${tr('Đóng', 'Close')}</button></div>
-    </div>`;
-
-  const previewEl = modalEl.querySelector('#zone-preview-bar');
-  const setPreview = (uid, def) => {
-    modalEl.querySelectorAll('.zone-card-tile.active').forEach((n) => n.classList.remove('active'));
-    modalEl.querySelector(`.zone-card-tile[data-uid="${uid}"]`)?.classList.add('active');
-    if (previewEl && def) {
-      const v = getCardDisplay(def);
-      const isMon = v.kind === 'monster';
-      const stars = createStarOrbsHtml(v, { compact: true });
-      const statLine = isMon
-        ? `${formatCardTribeBracket(v)} · ATK/${v.atk} DEF/${v.def}`
-        : formatCardTribeBracket(v);
-      previewEl.innerHTML = `
-        <div class="zone-prev-card ${getCardFrameClass(def)}">${renderMiniCardHtml(def, { showStats: true, showMeta: false })}</div>
-        <div class="zone-prev-info">
-          <div class="zone-prev-head"><strong>${escapeHtml(v.name)}</strong>${stars}</div>
-          <span class="zone-prev-meta">${escapeHtml(statLine)}</span>
-          <p class="zone-prev-text">${escapeHtml(v.text || tr('Chưa có mô tả hiệu ứng.', 'No effect description.'))}</p>
-        </div>`;
-      attachCardArt(previewEl.querySelector?.('.zone-prev-card .mini-card-art'), def);
+    let bodyHtml = '';
+    if (list.length === 0) {
+      bodyHtml = `<p class="muted zone-empty-note">${tr('Hiện chưa có lá bài nào trong khu vực này.', 'There are no cards in this zone yet.')}</p>`;
+    } else if (hasOnlyHidden) {
+      const backs = list.map(() => `<div class="zone-card-hidden" aria-hidden="true">${createCardBackSvg('extra', 'zone-hidden-svg')}</div>`).join('');
+      bodyHtml = `<p class="muted zone-secret-note">${tr('Bộ bài Phụ của đối thủ đang úp bí mật — chỉ hiển thị số lượng lá.', 'Opponent Extra Deck is face-down — only the card count is public.')}</p><div class="zone-card-grid">${backs}</div>`;
+    } else {
+      const tiles = visibleItems.map(({ card, def }) => {
+        if (!def) return '';
+        const badge = card._seatTag ? `<span class="zone-card-seat">${escapeHtml(card._seatTag)}</span>` : '';
+        return `<button type="button" class="zone-card-tile ${getCardFrameClass(def)}" data-uid="${escapeHtml(card.uid)}" data-card-id="${escapeHtml(def.id)}">${badge}${renderMiniCardHtml(def, { showStats: true, showMeta: true })}</button>`;
+      }).join('');
+      bodyHtml = `<div class="zone-card-grid">${tiles}</div><div class="zone-preview-bar" id="zone-preview-bar"></div>`;
     }
-    if (uid) handlers.onInspect?.(uid);
+
+    modalEl.classList.remove('hidden');
+    modalEl.innerHTML = `
+      <div class="modal-box imperial-panel zone-modal-box" role="dialog" aria-modal="true" aria-label="${escapeHtml(curTitle)}">
+        <div class="modal-head"><h2>${escapeHtml(curTitle)} (${list.length})</h2><button type="button" class="btn btn-bronze" data-modal-close="1" aria-label="${tr('Đóng', 'Close')}">×</button></div>
+        ${tabsHtml}${bodyHtml}
+        <div class="modal-foot"><button type="button" class="btn btn-gold" data-modal-close="1">${tr('Đóng', 'Close')}</button></div>
+      </div>`;
+
+    const previewEl = modalEl.querySelector('#zone-preview-bar');
+    const setPreview = (uid, def, seatTag = '') => {
+      currentUid = uid;
+      modalEl.querySelectorAll('.zone-card-tile.active').forEach((n) => n.classList.remove('active'));
+      modalEl.querySelector(`.zone-card-tile[data-uid="${uid}"]`)?.classList.add('active');
+      if (previewEl && def) {
+        const v = getCardDisplay(def);
+        const isMon = v.kind === 'monster';
+        const stars = createStarOrbsHtml(v, { compact: true });
+        const statLine = isMon ? `${formatCardTribeBracket(v)} · ATK/${v.atk} DEF/${v.def}` : formatCardTribeBracket(v);
+        const ownerNote = seatTag ? `${seatTag} · ` : '';
+        previewEl.innerHTML = `
+          <div class="zone-prev-card ${getCardFrameClass(def)}">${renderMiniCardHtml(def, { showStats: true, showMeta: false })}</div>
+          <div class="zone-prev-info">
+            <div class="zone-prev-head"><strong>${escapeHtml(v.name)}</strong>${stars}</div>
+            <span class="zone-prev-meta">${escapeHtml(ownerNote + statLine)}</span>
+            <p class="zone-prev-text">${escapeHtml(v.text || tr('Chưa có mô tả hiệu ứng.', 'No effect description.'))}</p>
+          </div>`;
+        attachCardArt(previewEl.querySelector?.('.zone-prev-card .mini-card-art'), def);
+      }
+      if (uid) handlers.onInspect?.(uid);
+    };
+
+    modalEl.querySelectorAll('.zone-card-tile[data-card-id]').forEach((btn) => {
+      const def = getCardDef(btn.dataset.cardId), item = visibleItems.find((x) => x.card?.uid === btn.dataset.uid);
+      if (def) attachCardArt(btn.querySelector('.mini-card-art'), def);
+      btn.addEventListener('mouseenter', () => setPreview(btn.dataset.uid, def, item?.card?._seatTag || ''));
+      btn.addEventListener('click', () => setPreview(btn.dataset.uid, def, item?.card?._seatTag || ''));
+    });
+    if (activeItem) setPreview(activeItem.card.uid, activeItem.def, activeItem.card._seatTag || '');
+
+    modalEl.querySelectorAll('[data-zone-tab]').forEach((tb) => tb.addEventListener('click', () => {
+      const next = tabs?.find((t) => t.id === tb.dataset.zoneTab);
+      if (!next || next.id === activeTab?.id) return;
+      activeTab = next; currentUid = null; handlers.onTabChange?.(next.id); paint();
+    }));
+
+    const close = () => { modalEl.classList.add('hidden'); handlers.onClose?.(); };
+    modalEl.onclick = (e) => { if (e.target === modalEl) close(); };
+    modalEl.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', close));
   };
-
-  modalEl.querySelectorAll('.zone-card-tile[data-card-id]').forEach((btn) => {
-    const def = getCardDef(btn.dataset.cardId);
-    if (def) attachCardArt(btn.querySelector('.mini-card-art'), def);
-    btn.addEventListener('mouseenter', () => setPreview(btn.dataset.uid, def));
-    btn.addEventListener('click', () => setPreview(btn.dataset.uid, def));
-  });
-  if (firstVisible) setPreview(firstVisible.card.uid, firstVisible.def);
-
-  const close = () => { modalEl.classList.add('hidden'); handlers.onClose?.(); };
-  modalEl.onclick = (e) => { if (e.target === modalEl) close(); };
-  modalEl.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', close));
+  paint();
 }
 
 export function renderInfoModal(modalEl, title, bodyHtml, onClose) {

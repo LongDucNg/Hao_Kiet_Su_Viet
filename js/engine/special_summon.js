@@ -4,6 +4,7 @@ import { getCardDef } from '../data/cards.js';
 import { banishCard, checkVictoryByLP, findFieldCard, sendMonsterToGrave } from './state.js';
 import { triggerCoffinSellers } from './board_hooks.js';
 import { canSummonMiracleFusion, getValidMiracleMaterials } from './card_mechanics.js';
+import { matchesFusionMaterial } from './hac_long_rules.js';
 
 function getAvailableMonsterSources(player, excludeUid = null) {
   const sources = [];
@@ -31,7 +32,7 @@ export function canSummonSpecificFusion(player, fusionDef) {
   function backtrack(idx, freedFieldSlot) {
     if (idx === mats.length) return hasEmptySlot || freedFieldSlot;
     for (const s of sources) {
-      if (used.has(s.uid) || s.id !== mats[idx]) continue;
+      if (used.has(s.uid) || !matchesFusionMaterial(getCardDef(s.id), mats[idx])) continue;
       used.add(s.uid);
       if (backtrack(idx + 1, freedFieldSlot || s.zone === 'monsters')) return true;
       used.delete(s.uid);
@@ -107,13 +108,13 @@ export function getValidFusionMaterialUids(state, pending) {
 
   const valid = [];
   for (const cand of sources) {
-    if (cand.id !== nextMatId) continue;
+    if (!matchesFusionMaterial(getCardDef(cand.id), nextMatId)) continue;
     const remSources = sources.filter((s) => s.uid !== cand.uid);
     const used = new Set();
     const checkRest = (idx, freed) => {
       if (idx === mats.length) return hasEmptySlot || freed;
       for (const s of remSources) {
-        if (used.has(s.uid) || s.id !== mats[idx]) continue;
+        if (used.has(s.uid) || !matchesFusionMaterial(getCardDef(s.id), mats[idx])) continue;
         used.add(s.uid);
         if (checkRest(idx + 1, freed || s.zone === 'monsters')) return true;
         used.delete(s.uid);

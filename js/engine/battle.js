@@ -5,8 +5,9 @@ import { checkVictoryByLP, findFieldCard, findMonsterSlot, sendMonsterToGrave } 
 import { getEffectiveStats } from './effects.js';
 import { collectEventTriggers } from './triggers.js';
 import { openCombinedTriggersWindow, openEventWindow } from './chain.js';
-import { isMonsterBound } from './board_hooks.js';
+import { isMonsterBound, isTrapLocked } from './board_hooks.js';
 import { canMonsterAttackMore, canMonsterSurviveBattle, isAttackBlockedBySwords, recordMonsterAttacked } from './card_mechanics.js';
+import { isMonsterEffectNegated, tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 function applyBattleDamage(state, targetPlayerIndex, amount, events, reason, battleCtx = null) {
   if (amount <= 0) return;
@@ -39,17 +40,18 @@ export function getBattleLegalActions(state, playerIndex) {
   const oppMonsters = state.players[1 - playerIndex].monsters.filter(Boolean);
   const actions = [];
 
+  const trapLocked = isTrapLocked(state);
   for (const attacker of player.monsters) {
     if (!attacker || !attacker.faceUp || attacker.position !== 'ATK' || attacker.cannotAttackThisTurn || attacker.cannotAttackForever || isMonsterBound(state, attacker.uid)) continue;
     const def = getCardDef(attacker.id);
     if (oppMonsters.length === 0) {
-      if (canMonsterAttackMore(attacker, null)) actions.push({ type: 'DECLARE_ATTACK', player: playerIndex, attackerUid: attacker.uid, targetUid: null });
+      if (canMonsterAttackMore(attacker, null, state, false, trapLocked)) actions.push({ type: 'DECLARE_ATTACK', player: playerIndex, attackerUid: attacker.uid, targetUid: null });
     } else {
-      if (def?.directAttackRule === 'allOppAtkMin1600' && canMonsterAttackMore(attacker, null) && oppMonsters.every((m) => m.faceUp && getEffectiveStats(state, m).atk >= 1600)) {
+      if (def?.directAttackRule === 'allOppAtkMin1600' && !isMonsterEffectNegated(attacker) && canMonsterAttackMore(attacker, null, state, false, trapLocked) && oppMonsters.every((m) => m.faceUp && getEffectiveStats(state, m).atk >= 1600)) {
         actions.push({ type: 'DECLARE_ATTACK', player: playerIndex, attackerUid: attacker.uid, targetUid: null });
       }
       for (const defender of oppMonsters) {
-        if (canMonsterAttackMore(attacker, defender.uid)) actions.push({ type: 'DECLARE_ATTACK', player: playerIndex, attackerUid: attacker.uid, targetUid: defender.uid });
+        if (canMonsterAttackMore(attacker, defender.uid, state, false, trapLocked)) actions.push({ type: 'DECLARE_ATTACK', player: playerIndex, attackerUid: attacker.uid, targetUid: defender.uid });
       }
     }
   }
@@ -150,7 +152,7 @@ export function handleReplayAction(state, action, events) {
 export function finishAttackDamage(state, events) {
   const ctx = state.battleContext;
   state.battleContext = null;
-  if (!ctx || state.winner !== null) return;
+  if (!ctx || ctx.attackNegated || state.winner !== null) return;
 
   const atkPlayerIdx = ctx.attackerPlayer;
   const defPlayerIdx = 1 - atkPlayerIdx;
@@ -165,6 +167,7 @@ export function finishAttackDamage(state, events) {
   const atkStats = getEffectiveStats(state, attacker);
 
   if (ctx.targetUid === null) {
+    attacker.battledThisTurn = true;
     applyBattleDamage(state, defPlayerIdx, atkStats.atk, events, 'DIRECT_ATTACK', ctx);
     events.push({ type: 'BATTLE_RESOLVED', player: atkPlayerIdx, attackerUid: attacker.uid, targetUid: null, outcome: 'DIRECT_HIT', damage: ctx.negateDamageFor === defPlayerIdx ? 0 : atkStats.atk });
     state.battleStep = 'START';
@@ -174,6 +177,8 @@ export function finishAttackDamage(state, events) {
   const defSlot = findMonsterSlot(defPlayer, ctx.targetUid);
   if (defSlot === -1) { state.battleStep = 'START'; return; }
   const defender = defPlayer.monsters[defSlot];
+  attacker.battledThisTurn = true;
+  defender.battledThisTurn = true;
 
   const wasFaceDown = !defender.faceUp;
   const flippedCards = [];
@@ -188,7 +193,7 @@ export function finishAttackDamage(state, events) {
   if (atkDef?.archetype === 'ngu_hanh_than_tuong' && atkPlayer.field?.faceUp && atkPlayer.field.id === 'ngu_hanh_tran' && atkStats.atk < defStats.atk) {
     atkStats.atk += 500;
   }
-  const canSurviveBattle = (pIdx, mon, mDef) => canMonsterSurviveBattle(state, mon, mDef, pIdx, findFieldCard);
+  const canSurviveBattle = (pIdx, mon, mDef) => canMonsterSurviveBattle(state, mon, mDef, pIdx, findFieldCard) || tryBanishDragonLordProtection(state, pIdx, mon, events, false);
   let outcome = 'NO_EFFECT';
   let defenderDestroyed = false;
   let destroyedOrigAtk = 0;
@@ -198,7 +203,7 @@ export function finishAttackDamage(state, events) {
     if (atkStats.atk > defStats.atk) {
       if (!canSurviveBattle(defPlayerIdx, defender, defDef)) {
         const dead = sendMonsterToGrave(state, defPlayerIdx, defSlot, events, 'BATTLE');
-        if (dead) { destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner }); destroyedOrigAtk = defDef?.atk || 0; }
+        if (dead) { destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; }
         defenderDestroyed = true;
       }
       applyBattleDamage(state, defPlayerIdx, atkStats.atk - defStats.atk, events, 'BATTLE_DAMAGE', ctx);
@@ -206,26 +211,26 @@ export function finishAttackDamage(state, events) {
     } else if (atkStats.atk < defStats.atk) {
       if (!canSurviveBattle(atkPlayerIdx, attacker, atkDef)) {
         const dead = sendMonsterToGrave(state, atkPlayerIdx, atkSlot, events, 'BATTLE');
-        if (dead) destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+        if (dead) destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'BATTLE', byOpponent: true });
       }
       applyBattleDamage(state, atkPlayerIdx, defStats.atk - atkStats.atk, events, 'BATTLE_DAMAGE', ctx);
       outcome = 'ATTACKER_DESTROYED';
     } else {
       if (!canSurviveBattle(defPlayerIdx, defender, defDef)) {
         const d1 = sendMonsterToGrave(state, defPlayerIdx, defSlot, events, 'BATTLE');
-        if (d1) { destroyedInBattle.push({ cardUid: d1.uid, cardId: d1.id, owner: d1.owner }); destroyedOrigAtk = defDef?.atk || 0; }
+        if (d1) { destroyedInBattle.push({ cardUid: d1.uid, cardId: d1.id, owner: d1.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; }
         defenderDestroyed = true;
       }
       if (!canSurviveBattle(atkPlayerIdx, attacker, atkDef)) {
         const d2 = sendMonsterToGrave(state, atkPlayerIdx, atkSlot, events, 'BATTLE');
-        if (d2) destroyedInBattle.push({ cardUid: d2.uid, cardId: d2.id, owner: d2.owner });
+        if (d2) destroyedInBattle.push({ cardUid: d2.uid, cardId: d2.id, owner: d2.owner, reason: 'BATTLE', byOpponent: true });
       }
       outcome = 'DOUBLE_KO';
     }
   } else if (atkStats.atk > defStats.def) {
     if (!canSurviveBattle(defPlayerIdx, defender, defDef)) {
       const dead = sendMonsterToGrave(state, defPlayerIdx, defSlot, events, 'BATTLE');
-      if (dead) { destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner }); destroyedOrigAtk = defDef?.atk || 0; }
+      if (dead) { destroyedInBattle.push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'BATTLE', byOpponent: true }); destroyedOrigAtk = defDef?.atk || 0; }
       defenderDestroyed = true;
     }
     if (atkStats.piercing) applyBattleDamage(state, defPlayerIdx, atkStats.atk - defStats.def, events, 'PIERCING_DAMAGE', ctx);
@@ -262,6 +267,9 @@ export function finishAttackDamage(state, events) {
   }
   if (destroyedInBattle.length > 0) {
     postTriggers.push(...collectEventTriggers(state, 'destroyed', { destroyedCards: destroyedInBattle }));
+  }
+  if (state.pendingFieldToGraveTriggers?.length > 0) {
+    postTriggers.push(...collectEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: state.pendingFieldToGraveTriggers.splice(0) }));
   }
   if (postTriggers.length > 0) {
     openCombinedTriggersWindow(state, postTriggers, atkPlayerIdx, { event: 'POST_BATTLE' }, events, false);

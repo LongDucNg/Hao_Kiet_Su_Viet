@@ -142,7 +142,7 @@ export function collectDuelUiRefs() {
     btnSettings: $('btn-settings'), btnSurrender: $('btn-surrender'), btnCloseLog: $('btn-close-log'),
     btnMobileChat: $('btn-mobile-chat'), btnMobileSettings: $('btn-mobile-settings'), btnMobileBack: $('btn-mobile-back'),
     btnMobileRotateClose: $('btn-mobile-rotate-close'), mobileRotateText: $('mobile-rotate-text'),
-    cardActionMenu: $('card-action-menu'), chatDrawer: $('chat-drawer'), logDrawer: $('log-drawer'),
+    cardActionMenu: $('card-action-menu'), chatDrawer: $('chat-drawer'), logDrawer: $('log-drawer'), soloHistoryDock: $('solo-history-dock'),
     phaseBannerOverlay: $('phase-banner-overlay'), drawGlideOverlay: $('draw-glide-overlay'),
     cutinOverlay: $('cutin-overlay'), resultOverlay: $('result-overlay')
   };
@@ -259,7 +259,7 @@ export function bindDuelGlobalEvents(ui, h) {
   }
 }
 
-export function bindMobileArenaScaling(screenEl, ui, { stageW = 1180, stageH = 690 } = {}) {
+export function bindMobileArenaScaling(screenEl, ui, { stageW = 1260, stageH = 690 } = {}) {
   if (!screenEl || typeof window === 'undefined') return () => {};
   const sync = () => {
     const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;

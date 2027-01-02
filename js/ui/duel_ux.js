@@ -210,8 +210,14 @@ export function renderTagCenterPopup(overlayEl, viewState, legalActions, viewerS
     return true;
   }
 
+  const sm = p.searchMode || 'hand';
+  const searchHead = sm === 'deckSummon' ? tr('Triệu hồi Đặc biệt từ Bộ bài — chọn quái', 'Special Summon from Deck — choose a monster')
+    : sm === 'handOrDeckSummon' ? tr('Triệu hồi Đặc biệt từ tay/Bộ bài — chọn quái', 'Special Summon from Hand/Deck — choose a monster')
+    : sm === 'sendToGrave' ? tr('Chọn lá từ tay/Bộ bài để gửi vào Mộ', 'Choose a card from Hand/Deck to send to GY')
+    : tr('Tìm bài trong Bộ bài — chọn lá cần lấy', 'Search Deck — choose a card');
+  const searchBtn = sm === 'sendToGrave' ? tr('Gửi vào Mộ', 'Send to GY') : (sm === 'deckSummon' || sm === 'handOrDeckSummon') ? tr('Triệu hồi Đ.Biệt', 'Special Summon') : tr('Lấy lên tay', 'Add to Hand');
   const cfg = {
-    SELECT_SEARCH: [tr('Tìm bài trong Bộ bài — chọn lá cần lấy', 'Search Deck — choose a card'), 'SELECT_SEARCH', 'cardUid', tr('Lấy lên tay', 'Add to Hand'), null],
+    SELECT_SEARCH: [searchHead, 'SELECT_SEARCH', 'cardUid', searchBtn, (c) => (c.zone === 'hand' ? tr('Trên tay', 'Hand') : (sm === 'sendToGrave' || sm === 'handOrDeckSummon' ? tr('Bộ bài', 'Deck') : ''))],
     SELECT_FUSION_MONSTER: [tr('Chọn quái Dung hợp từ Bộ bài Phụ', 'Choose Fusion Monster from Extra Deck'), 'SELECT_FUSION_MONSTER', 'fusionUid', tr('Triệu hồi Dung hợp', 'Fusion Summon'), null],
     SELECT_FUSION_MATERIAL: [tr(`Chọn nguyên liệu Dung hợp: ${safeCardName(p.fusionId)}`, `Select Fusion Material: ${safeCardName(p.fusionId)}`), 'SELECT_FUSION_MATERIAL', 'materialUid', tr('Chọn nguyên liệu', 'Select Material'), (c) => (c.zone === 'hand' ? tr('Trên tay', 'Hand') : c.zone === 'grave' ? tr('Trong Mộ', 'GY') : tr('Trên sân', 'Field'))],
     SELECT_RITUAL_MONSTER: [tr('Chọn quái Nghi lễ trên tay để Triệu hồi', 'Choose a Ritual Monster in Hand'), 'SELECT_RITUAL_MONSTER', 'monsterUid', tr('Chọn Nghi lễ', 'Select Ritual'), (c) => `${tr('Cấp', 'Lv')} ${getCardDef(c.id)?.level || 0}`],
@@ -225,12 +231,13 @@ export function renderTagCenterPopup(overlayEl, viewState, legalActions, viewerS
     const actMap = new Map(acts.filter((a) => a.type === actType).map((a) => [a[uidKey], a]));
     const rawCands = (p.candidates || []).filter((c) => actMap.has(c.uid));
     const entries = p.type === 'SELECT_SEARCH'
-      ? dedupeByCardId(rawCands, (c) => c.id)
+      ? dedupeByCardId(rawCands, (c) => `${c.id}:${c.zone || 'deck'}`)
       : rawCands.map((item) => ({ item, id: item.id, count: 1 }));
     let firstDef = null, firstTag = '';
     for (const { item: c, count } of entries) {
       const act = actMap.get(c.uid);
-      const tag = p.type === 'SELECT_SEARCH' ? (count > 1 ? `×${count}` : '') : (tagFn ? tagFn(c) : '');
+      const baseTag = tagFn ? tagFn(c) : '';
+      const tag = p.type === 'SELECT_SEARCH' ? [baseTag, count > 1 ? `×${count}` : ''].filter(Boolean).join(' · ') : baseTag;
       if (!firstDef) { firstDef = getCardDef(c.id); firstTag = tag; }
       grid.appendChild(createVisualPickerCard(c.id, btnLbl, tag, showPrev, () => handlers.onAction?.(act)));
     }

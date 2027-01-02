@@ -12,6 +12,7 @@ import { applyTagDamage, drawTagCard, getTagEffectiveStats, getTagFusionCandidat
 import { startTagMiracleFusionPending, startTagRitualPending } from './tag_special.js';
 import { executeTagExtendedOp } from './tag_ops_ext.js';
 import { isCardImmuneToSource } from './card_mechanics.js';
+import { hasEffectDestructionImmunity, tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 function resolveTagStatTargets(state, link, op, myT, oppT, targetUid) {
   const myB = state.teams[myT], oppB = state.teams[oppT];
@@ -86,12 +87,12 @@ export function executeTagEffectOp(state, link, op, events) {
         if (spec?.position && loc.zone === 'monsters' && loc.card.position !== spec.position) return;
         if (spec?.origAtkLessThanSourceAtk && loc.zone === 'monsters') { const sc = findTagFieldCard(state, link.cardUid)?.card; if (!sc || (getCardDef(loc.card.id)?.atk ?? Infinity) >= getTagEffectiveStats(state, sc).atk) return; }
         const tDef = getCardDef(loc.card.id);
-        if (loc.zone === 'monsters' && isCardImmuneToSource(loc.card, tDef, srcDef)) return;
-        if (loc.zone === 'monsters' && loc.teamIndex !== myT && tDef?.immuneToOppEffectDestroy) return;
+        if (loc.zone === 'monsters' && (isCardImmuneToSource(loc.card, tDef, srcDef) || hasEffectDestructionImmunity(state, loc.card, loc.teamIndex, myT, true))) return;
+        if (loc.zone === 'monsters' && tryBanishDragonLordProtection(state, loc.teamIndex, loc.card, events, true)) return;
         if (loc.zone !== 'monsters' && isTagProtectedFromDestruction(state, loc.teamIndex, loc.card, loc.zone)) return;
         if (loc.zone === 'monsters') {
           const dead = sendTagMonsterToGrave(state, loc.teamIndex, loc.slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: loc.teamIndex !== myT });
         } else sendTagSpellOrFieldToGrave(state, loc.teamIndex, loc.zone, loc.slot, events, 'EFFECT');
       });
       return;

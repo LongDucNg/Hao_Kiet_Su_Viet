@@ -86,7 +86,9 @@ export function createScreenFlows({ screens, getProfile, setProfile, saveProfile
       },
       onLoadPreset: (id) => {
         let preset = null;
-        if (ARCHETYPE_IDS.includes(id)) {
+        if (id === 'series:hac_long' || id === 'hao_han' || id === 'lam_son') {
+          preset = PRESET_DECKS[id === 'series:hac_long' ? 'hao_han' : id];
+        } else if (ARCHETYPE_IDS.includes(id)) {
           preset = buildDeck({ archetypeId: id, useStaples: true, stapleCount: 8, extraCount: 4, includeDivine: false });
         } else if (id === 'divine_independent') {
           preset = buildDeck({ archetypeId: 'son_nam_myth', useStaples: true, stapleCount: 8, extraCount: 4, includeDivine: true });

@@ -75,13 +75,16 @@ export function filterAndSortCards({
     if (ownedCounts && (ownedCounts[card.id] || 0) <= 0) return false;
     if (kind !== 'all' && card.kind !== kind) return false;
     if (sub !== 'all' && !(card.sub || []).includes(sub)) return false;
-    if (archetype !== 'all' && card.archetype !== archetype && !(ARCHETYPE_RELATED_CARDS[archetype] || []).includes(card.id)) return false;
+    if (archetype === 'series:hac_long') {
+      if (card.series !== 'hac_long') return false;
+    } else if (archetype !== 'all' && card.archetype !== archetype && !(ARCHETYPE_RELATED_CARDS[archetype] || []).includes(card.id)) return false;
     if (element !== 'all' && card.element !== element) return false;
     if (q) {
       const archLbl = ARCHETYPE_LABELS[card.archetype] ? `${ARCHETYPE_LABELS[card.archetype].vi} ${ARCHETYPE_LABELS[card.archetype].en}` : '';
       const elLbl = ELEMENT_LABELS[card.element] ? `${ELEMENT_LABELS[card.element].vi} ${ELEMENT_LABELS[card.element].en}` : '';
       const trLbl = (card.tribe || []).map((t) => `${TRIBE_LABELS[t]?.vi || ''} ${TRIBE_LABELS[t]?.en || ''}`).join(' ');
-      const hay = `${card.name} ${card.text || ''} ${getCardName(card)} ${getCardText(card)} ${archLbl} ${elLbl} ${trLbl}`.toLowerCase();
+      const serLbl = card.series === 'hac_long' ? 'nhóm hắc long [hl] black dragon hac_long' : '';
+      const hay = `${card.name} ${card.text || ''} ${getCardName(card)} ${getCardText(card)} ${archLbl} ${elLbl} ${trLbl} ${serLbl}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;

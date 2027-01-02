@@ -3,6 +3,7 @@
 import { ARCHETYPE_IDS, ARCHETYPE_POOLS, DIVINE_BY_ID, STAPLES_BY_ID, getCardDef, isExtraDeckCard } from '../js/data/cards.js';
 import { PRESET_DECKS, validateDeck } from '../js/data/decks.js';
 import { DECK_LIMITS, getMaxCopiesForCard, validateDeckRules } from '../js/engine/deck_tools.js';
+import { deckSatisfiesMaterial } from '../js/engine/hac_long_rules.js';
 import { AI_DECK_TIERS, buildAIDeckByDifficulty } from '../js/ai/deck_builder.js';
 
 export function registerBattleCityDeckTests(test, assert) {
@@ -64,7 +65,7 @@ export function registerBattleCityDeckTests(test, assert) {
         for (const exId of d.extra) {
           const exDef = getCardDef(exId);
           assert.ok(isExtraDeckCard(exId), `${exId} phải là Extra Deck`);
-          assert.ok((exDef.materials || []).every((m) => mainSet.has(m)), `Extra ${exId} thiếu nguyên liệu trong Main (seed ${seed})`);
+          assert.ok((exDef.materials || []).every((m) => deckSatisfiesMaterial(d.main, m)), `Extra ${exId} thiếu nguyên liệu trong Main (seed ${seed})`);
         }
 
         // Kiểm tra DIVINE_CARDS: cấm hoàn toàn khi includeDivine=false, cấm Liễu Hạnh trong AI deck, tối đa 1 lá Thần

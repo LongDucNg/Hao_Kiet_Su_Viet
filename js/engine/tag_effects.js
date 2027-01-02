@@ -7,6 +7,7 @@ import { isMonsterRevivable } from './position_pending.js';
 import { eliminateTagPlayer, findTagFieldCard, teamOf, teamSeats } from './tag_state.js';
 import { checkTagCondition, hasTagSameTribePartner, isTagTrapLocked, isTagTribeTargetProtected } from './tag_hooks.js';
 import { effectSummonsMonster, getActiveSoulExchangeMonsters, hasSameEquipAttached, isCardImmuneToSource, isEquipSpellDef, isSummonLockedThisTurn, markMonsterSummonedThisTurn } from './card_mechanics.js';
+import { canPayHacLongCost, hasHacLongResolutionTarget, matchesFusionMaterial } from './hac_long_rules.js';
 
 export function getTagEffectiveStats(state, card) {
   const def = card ? getCardDef(card.id) : null;
@@ -22,7 +23,7 @@ export function getTagEffectiveStats(state, card) {
   const myB = state.teams[myT], oppB = state.teams[oppT];
 
   // Continuous Monster self auras (Phạm Ngũ Lão, Giáng Hương, Thạch Sanh, Phù Đổng, Lôi Kiếm...)
-  for (const eff of normalizeCardEffects(def)) {
+  if (!card.effectsNegatedUntilEndOfTurn) for (const eff of normalizeCardEffects(def)) {
     if (eff.on !== 'continuous') continue;
     if (eff.condition?.hasOtherMonster && myB.monsters.filter(Boolean).length < 2) continue;
     if (eff.condition?.sameTribeOnField && !hasTagSameTribePartner(state, myT, card)) continue;
@@ -67,7 +68,8 @@ export function getTagEffectiveStats(state, card) {
     const auras = [...state.teams[t].spells.filter(Boolean), state.teams[t].field].filter((c) => c && c.faceUp);
     for (const ac of auras) {
       const acDef = getCardDef(ac.id);
-      if (!acDef || ((trapLocked || def.trapImmune) && acDef.kind === 'trap')) continue;
+      if (!acDef || ((trapLocked || (def.trapImmune && !card.effectsNegatedUntilEndOfTurn)) && acDef.kind === 'trap')) continue;
+      if (ac.isMonsterEquip && ac.equipTargetUid === card.uid) { atk += ac.equipAtkBonus || 0; defense += ac.equipDefBonus || 0; continue; }
       if (ac.boundTargetUid === card.uid && Number.isFinite(acDef.boundAtkDelta)) atk += acDef.boundAtkDelta;
       const isSpell = acDef.kind === 'spell';
       for (const eff of normalizeCardEffects(acDef)) {
@@ -128,6 +130,7 @@ export function getTagValidTargets(state, activator, spec, sourceUid = null, isR
     else if (spec.zone === 'anyField') { b.monsters.forEach(pushMon); b.spells.forEach((s) => pushST(s, 'spells')); pushST(b.field, 'field'); }
     else if (spec.zone === 'grave') {
       for (const { card } of getTagTeamGrave(state, t)) {
+        if (spec.excludeSelf && card.uid === sourceUid) continue;
         const gDef = getCardDef(card.id);
         if (isRevive && !isMonsterRevivable(card, gDef)) continue;
         if (spec.usedAsFusionMaterial && !card.usedAsFusionMaterial) continue;
@@ -163,6 +166,7 @@ export function canTagPayCost(state, activator, cost, sourceCard) {
     const others = [...b.monsters, ...b.spells, b.field].filter((c) => c && c.uid !== sourceCard?.uid);
     if (others.length < cost.sendOtherFieldCardToGrave) return { ok: false, reason: 'Cần ít nhất 1 lá khác trên sân đội để gửi xuống Mộ.' };
   }
+  if (!canPayHacLongCost(state, activator, cost, sourceCard, true)) return { ok: false, reason: 'Chưa đủ bài/Trang Bị phù hợp để trả chi phí.' };
   return { ok: true, reason: null };
 }
 
@@ -175,13 +179,18 @@ export function getTagFusionCandidates(state, activator) {
   for (const ex of pl.extra || []) {
     const def = getCardDef(ex.id);
     if (!def?.materials?.length || def.contactFusion) continue;
-    const used = new Set(); let ok = true, usedField = false;
-    for (const matId of def.materials) {
-      const pick = pool.find((m) => !used.has(m.uid) && m.id === matId && (hasEmpty || usedField || m.zone === 'field')) || pool.find((m) => !used.has(m.uid) && m.id === matId);
-      if (!pick) { ok = false; break; }
-      used.add(pick.uid); if (pick.zone === 'field') usedField = true;
-    }
-    if (ok && (hasEmpty || usedField)) out.push({ uid: ex.uid, id: ex.id, materials: def.materials });
+    const used = new Set();
+    const bt = (idx, freed) => {
+      if (idx === def.materials.length) return hasEmpty || freed;
+      for (const m of pool) {
+        if (used.has(m.uid) || !matchesFusionMaterial(getCardDef(m.id), def.materials[idx])) continue;
+        used.add(m.uid);
+        if (bt(idx + 1, freed || m.zone === 'field')) return true;
+        used.delete(m.uid);
+      }
+      return false;
+    };
+    if (bt(0, false)) out.push({ uid: ex.uid, id: ex.id, materials: def.materials });
   }
   return out;
 }
@@ -235,6 +244,7 @@ export function inspectTagSetCardUsability(state, activator, card, context = {})
     if ((eff.do || []).some((op) => op.op === 'specialSummon' && op.mode === 'fusion') && getTagFusionCandidates(state, activator).length === 0) {
       return { usable: false, reason: 'Không đủ nguyên liệu Dung hợp trên tay/sân.' };
     }
+    if (!hasHacLongResolutionTarget(state, activator, eff, card, true)) return { usable: false, reason: 'Chưa đủ mục tiêu/ô trống hợp lệ để thực thi.' };
     return { usable: true, reason: null, effectIndex: idx, speed: eff.speed || (def.kind === 'trap' ? 2 : 1) };
   }
   return { usable: false, reason: 'Chưa đúng thời điểm kích hoạt lá bài này.' };

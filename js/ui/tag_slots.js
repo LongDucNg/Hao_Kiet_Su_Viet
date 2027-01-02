@@ -84,7 +84,7 @@ export function renderTagSlotHtml(viewState, card, isOpp, zone, boardTeam, ctx) 
   if (isHid) inner = `${createCardBackSvg('opp', 'field-set-back-svg')}<span class="field-set-ribbon"><span class="field-badge down">${tr('Úp', 'Set')}</span></span>`;
   else if (!card.faceUp) inner = `${createCardBackSvg('self', 'field-set-back-svg')}<span class="field-set-ribbon"><span class="field-set-name">${escapeHtml(getCardName(def))}</span><span class="field-badge down">${tr('Úp', 'Set')}</span></span>`;
   else {
-    const isEq = def?.kind === 'spell' && (def.sub || []).includes('equip');
+    const isEq = Boolean(card.equipTargetUid) || (def?.kind === 'spell' && (def.sub || []).includes('equip'));
     const bdg = `<span class="field-badge ${isEq ? 'equip' : (def?.kind === 'trap' ? 'trap' : 'spell')}">${isEq ? tr('T.Bị', 'Equip') : def?.kind === 'trap' ? tr('Bẫy', 'Trap') : isField ? tr('Sân', 'Field') : tr('Phép', 'Spell')}</span>`;
     inner = `${def ? renderMiniCardHtml(def, { showStats: false, showMeta: false }) : ''}${bdg}`;
   }
@@ -94,9 +94,13 @@ export function renderTagSlotHtml(viewState, card, isOpp, zone, boardTeam, ctx) 
 export function buildTagPromptDock(viewState, legalActions, viewerSeat) {
   const p = viewState.pending;
   const handledByCenter = Boolean(p && !p.waiting && (TAG_CENTER_POPUP_TYPES.has(p.type) || TAG_MODAL_PENDING_TYPES.has(p.type)));
-  const allActs = handledByCenter ? [] : legalActions.filter((a) => a.type === 'CONTACT_FUSION');
+  const allActs = handledByCenter ? [] : legalActions.filter((a) => a.type === 'CONTACT_FUSION' || (a.type === 'ACTIVATE_EFFECT' && a.zone === 'grave'));
   const bannerHtml = p?.waiting ? `<section class="banner warn">${escapeHtml(tr('Đang chờ kỳ thủ khác quyết định...', 'Waiting for another player...'))}</section>` : '';
   const fmt = (a) => {
+    if (a.type === 'ACTIVATE_EFFECT' && a.zone === 'grave') {
+      const gc = viewState.players[viewerSeat]?.grave?.find((g) => g.uid === a.cardUid);
+      return `${tr('Mộ', 'GY')}: ${gc ? getCardName(getCardDef(gc.id)) : tr('Kích hoạt', 'Activate')}`;
+    }
     const ex = viewState.players[viewerSeat]?.extra?.find((e) => e.uid === a.fusionUid);
     return `${tr('Hợp thể Liên kết', 'Contact Fusion')}: ${ex ? getCardName(getCardDef(ex.id)) : 'Extra'}`;
   };
@@ -114,7 +118,8 @@ export function isTagViewerInControl(viewState, legalActions, viewerSeat) {
   if (p) {
     if (p.waiting) return false;
     if (p.type === 'CHAIN_RESPONSE') {
-      return p.respondingTeam === teamOf(viewerSeat) && (legalActions || []).some((a) => a.type === 'ACTIVATE_EFFECT' || a.type === 'PASS_CHAIN');
+      return p.respondingTeam === teamOf(viewerSeat) && !(p.passedSeats || []).includes(viewerSeat)
+        && (legalActions || []).some((a) => a.type === 'ACTIVATE_EFFECT');
     }
     return p.player === viewerSeat;
   }
@@ -134,6 +139,7 @@ export function formatTagLiveAction(maskedEvents, viewState) {
     const ev = maskedEvents[i];
     if (!ev?.type) continue;
     const who = whoOf(ev.player ?? ev.active);
+    if (ev.type === 'ATTACK_NEGATED') return tr(`${who} vô hiệu hóa đòn tấn công${ev.cardId ? ` bằng ${getCardName(getCardDef(ev.cardId))}` : ''}!`, `${who} negates the attack${ev.cardId ? ` with ${getCardName(getCardDef(ev.cardId))}` : ''}!`);
     if (ev.type === 'ATTACK_DECLARED') return tr(`${who} tuyên bố tấn công!`, `${who} declares an attack!`);
     if (ev.type === 'DICE_ROLLED') return tr(`${who} tung ${getCardName(getCardDef(ev.cardId))} ra ${ev.roll} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`, `${who} rolls ${ev.roll} on ${getCardName(getCardDef(ev.cardId))} (${ev.delta >= 0 ? '+' : ''}${ev.delta} ATK/DEF)`);
     if (ev.type === 'COIN_FLIPPED') return tr(`${who} tung đồng xu ${getCardName(getCardDef(ev.cardId))}: ra ${ev.result === 'TAILS' ? 'Sấp' : 'Ngửa'} (${ev.won ? 'Đoán Đúng!' : 'Đoán Sai!'})`, `${who} flips ${getCardName(getCardDef(ev.cardId))}: ${ev.result} (${ev.won ? 'Correct!' : 'Wrong!'})`);

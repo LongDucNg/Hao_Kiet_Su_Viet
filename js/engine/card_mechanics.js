@@ -1,6 +1,8 @@
 // Cơ chế dùng chung cho 1vs1 và 2vs2: Cost Down, Hải Mã 2 hiến tế, Hoán Hồn Đoạt Xá, Thiên Kiếm 3 lượt, Thiết Thuẫn, Dã Tâm, Dã Đao, Linh Cầu, Miracle Fusion & Multi-Ritual
 
 import { getCardDef } from '../data/cards.js';
+import { matchesNormalizedFilter } from './effect_schema.js';
+import { hasDoubleMonsterAttackEquip, isMonsterEffectNegated, matchesFusionMaterial } from './hac_long_rules.js';
 
 export function getEffectiveMonsterLevel(state, playerIndex, cardDef) {
   if (!cardDef || !Number.isFinite(cardDef.level)) return 0;
@@ -8,34 +10,31 @@ export function getEffectiveMonsterLevel(state, playerIndex, cardDef) {
   return Math.max(1, cardDef.level - red);
 }
 
-export function getRequiredTributesForState(state, playerIndex, cardDef) {
+export function getRequiredTributesForState(state, playerIndex, cardDef, isSet = false) {
   if (!cardDef || typeof cardDef !== 'object') return 0;
+  if (!isSet && cardDef.noTributeIfFaceUpId) {
+    const mons = state?.mode === '2v2' ? state.teams?.[playerIndex % 2]?.monsters : state?.players?.[playerIndex]?.monsters;
+    if ((mons || []).some((m) => m && m.faceUp && m.id === cardDef.noTributeIfFaceUpId)) return 0;
+  }
   if (Number.isFinite(cardDef.requiredTributes)) return cardDef.requiredTributes;
   if (cardDef.divine && !cardDef.specialSummonOnly) return 3;
   const lv = getEffectiveMonsterLevel(state, playerIndex, cardDef);
-  if (!Number.isFinite(lv) || lv <= 4) return 0;
-  if (lv <= 6) return 1;
-  return 2;
+  return (!Number.isFinite(lv) || lv <= 4) ? 0 : (lv <= 6 ? 1 : 2);
 }
 
 export function getTributeWeight(monsterCard, summonDef) {
-  if (!monsterCard || !monsterCard.faceUp || !summonDef) return 1;
-  if (Number.isFinite(summonDef.requiredTributes) || summonDef.divine) return 1;
+  if (!monsterCard?.faceUp || !summonDef || Number.isFinite(summonDef.requiredTributes) || summonDef.divine) return 1;
   const mDef = getCardDef(monsterCard.id);
-  if (mDef?.doubleTributeElement && mDef.doubleTributeElement === summonDef.element) return 2;
-  return 1;
+  return (mDef?.doubleTributeElement && !isMonsterEffectNegated(monsterCard) && mDef.doubleTributeElement === summonDef.element) ? 2 : 1;
 }
 
 export function isCardImmuneToSource(targetCard, targetDef, sourceDef) {
-  if (!targetCard || !targetCard.faceUp || !targetDef || !sourceDef) return false;
-  if (targetDef.divine && (sourceDef.kind === 'spell' || sourceDef.kind === 'trap')) return true;
-  if (targetDef.trapImmune && sourceDef.kind === 'trap') return true;
-  return false;
+  if (!targetCard?.faceUp || !targetDef || !sourceDef) return false;
+  return (targetDef.divine && (sourceDef.kind === 'spell' || sourceDef.kind === 'trap'))
+    || (targetDef.trapImmune && !isMonsterEffectNegated(targetCard) && sourceDef.kind === 'trap');
 }
 
-export function isBattlePhaseLocked(state) {
-  return Boolean(state?.battlePhaseLockedThisTurn);
-}
+export const isBattlePhaseLocked = (state) => Boolean(state?.battlePhaseLockedThisTurn);
 
 export function getActiveSoulExchangeMonsters(state, playerIndex, is2v2 = false) {
   const list = state?.soulExchangeTargets || [];
@@ -55,8 +54,8 @@ export function consumeSoulExchangeUid(state, uid) {
   state.soulExchangeTargets = state.soulExchangeTargets.filter((e) => e.targetUid !== uid);
 }
 
-export function canSummonWithTributes(state, playerIndex, summonDef, is2v2 = false) {
-  const req = getRequiredTributesForState(state, playerIndex, summonDef);
+export function canSummonWithTributes(state, playerIndex, summonDef, is2v2 = false, isSet = false) {
+  const req = getRequiredTributesForState(state, playerIndex, summonDef, isSet);
   const myMons = is2v2 ? (state.teams?.[playerIndex % 2]?.monsters || []) : (state.players?.[playerIndex]?.monsters || []);
   const hasEmptySlot = myMons.some((m) => m === null);
   if (req <= 0) return hasEmptySlot;
@@ -79,8 +78,8 @@ export function getTributeSelectionPool(state, pending, is2v2 = false) {
   const chosen = new Set(pending.selectedUids || []);
   const card = state.players[pIdx]?.hand?.find((c) => c.uid === pending.cardUid);
   const summonDef = card ? getCardDef(card.id) : null;
-  const soulMons = getActiveSoulExchangeMonsters(state, pIdx, is2v2).filter((m) => !chosen.has(m.uid));
-  const ownMons = myMons.filter((m) => m && !m.cannotTributeForSummon && !chosen.has(m.uid));
+  const soulMons = pending.tributeFilter ? [] : getActiveSoulExchangeMonsters(state, pIdx, is2v2).filter((m) => !chosen.has(m.uid));
+  const ownMons = myMons.filter((m) => m && !m.cannotTributeForSummon && !chosen.has(m.uid) && (!pending.tributeFilter || matchesNormalizedFilter(getCardDef(m.id), pending.tributeFilter)));
 
   let curWeight = 0;
   for (const u of chosen) {
@@ -148,33 +147,40 @@ export function tryNegateByBigShieldGardna(state, link, events, findCardFn, is2v
   return true;
 }
 
-export function canMonsterAttackMore(attacker, targetUid) {
+export function canMonsterAttackMore(attacker, targetUid, state = null, is2v2 = false, trapLocked = false) {
   if (!attacker) return false;
   const def = getCardDef(attacker.id);
-  if (!def?.multiAttackAllOppMonsters) return !attacker.attacked;
-  if (targetUid === null) return !attacker.attacked && !(attacker.attackedTargetUids?.length > 0);
-  return !(attacker.attackedTargetUids || []).includes(targetUid);
+  if (def?.multiAttackAllOppMonsters && !isMonsterEffectNegated(attacker)) {
+    if (attacker.attackedDirect) return false;
+    if (targetUid === null) return !attacker.attacked && !(attacker.attackedTargetUids?.length > 0);
+    return !(attacker.attackedTargetUids || []).includes(targetUid);
+  }
+  if (state && hasDoubleMonsterAttackEquip(state, attacker, is2v2, trapLocked)) {
+    if (attacker.attackedDirect) return false;
+    if (targetUid === null) return !attacker.attacked && !(attacker.attackedTargetUids?.length > 0);
+    return (attacker.attackedTargetUids?.length || 0) < 2;
+  }
+  return !attacker.attacked;
 }
 
 export function recordMonsterAttacked(attacker, targetUid) {
   if (!attacker) return;
   attacker.attacked = true;
-  if (targetUid) {
-    (attacker.attackedTargetUids ||= []).push(targetUid);
-  }
+  if (targetUid) (attacker.attackedTargetUids ||= []).push(targetUid);
+  else attacker.attackedDirect = true;
 }
 
 export function canMonsterSurviveBattle(state, mon, mDef, keyPrefix, findCardFn) {
   if (!mon || !mDef) return false;
-  if (mDef.battleDestroyImmune) return true;
+  if (mDef.battleDestroyImmune && !isMonsterEffectNegated(mon)) return true;
   if (Array.isArray(mon.battleProtectedByUids) && mon.battleProtectedByUids.length > 0) {
     const alive = mon.battleProtectedByUids.some((u) => {
       const loc = findCardFn(state, u);
-      return Boolean(loc && loc.zone === 'monsters' && loc.card.faceUp);
+      return Boolean(loc && loc.zone === 'monsters' && loc.card.faceUp && !isMonsterEffectNegated(loc.card));
     });
     if (alive) return true;
   }
-  if (mDef.battleDestroyImmuneOpt) {
+  if (mDef.battleDestroyImmuneOpt && !isMonsterEffectNegated(mon)) {
     const key = `${keyPrefix}:${mon.uid}:battleImmune`;
     if ((state.usedEffectsThisTurn || []).includes(key)) return false;
     (state.usedEffectsThisTurn ||= []).push(key);
@@ -213,7 +219,7 @@ export function canSummonMiracleFusion(monsters, grave, fusionDef) {
   function bt(idx, freed) {
     if (idx === mats.length) return hasEmpty || freed;
     for (const s of sources) {
-      if (used.has(s.uid) || s.id !== mats[idx]) continue;
+      if (used.has(s.uid) || !matchesFusionMaterial(getCardDef(s.id), mats[idx])) continue;
       used.add(s.uid);
       if (bt(idx + 1, freed || s.zone === 'monsters')) return true;
       used.delete(s.uid);
@@ -233,13 +239,13 @@ export function getValidMiracleMaterials(monsters, grave, fusionDef, selectedUid
   const alreadyField = selectedUids.some((u) => (monsters || []).some((m) => m?.uid === u));
   const out = [];
   for (const cand of sources) {
-    if (cand.id !== nextId) continue;
+    if (!matchesFusionMaterial(getCardDef(cand.id), nextId)) continue;
     const rest = sources.filter((s) => s.uid !== cand.uid);
     const used = new Set();
     const okRest = (idx, freed) => {
       if (idx === mats.length) return hasEmpty || freed;
       for (const s of rest) {
-        if (used.has(s.uid) || s.id !== mats[idx]) continue;
+        if (used.has(s.uid) || !matchesFusionMaterial(getCardDef(s.id), mats[idx])) continue;
         used.add(s.uid);
         if (okRest(idx + 1, freed || s.zone === 'monsters')) return true;
         used.delete(s.uid);
@@ -251,21 +257,12 @@ export function getValidMiracleMaterials(monsters, grave, fusionDef, selectedUid
   return out;
 }
 
-export function isEquipSpellDef(def) {
-  return Boolean(def && def.kind === 'spell' && (def.sub || []).includes('equip'));
-}
+export const isEquipSpellDef = (def) => Boolean(def && def.kind === 'spell' && (def.sub || []).includes('equip'));
 
 export function hasSameEquipAttached(state, monsterCard, equipCardId, is2v2 = false) {
   if (!state || !monsterCard || !equipCardId) return false;
-  const spellLists = is2v2
-    ? (state.teams || []).map((t) => t?.spells || [])
-    : (state.players || []).map((p) => p?.spells || []);
-  for (const spells of spellLists) {
-    for (const s of spells) {
-      if (s && s.faceUp && s.id === equipCardId && s.equipTargetUid === monsterCard.uid) return true;
-    }
-  }
-  return false;
+  const spellLists = is2v2 ? (state.teams || []).map((t) => t?.spells || []) : (state.players || []).map((p) => p?.spells || []);
+  return spellLists.some((spells) => spells.some((s) => s && s.faceUp && s.id === equipCardId && s.equipTargetUid === monsterCard.uid));
 }
 
 export function getDuplicateEquipBlockInfo(state, clickedUid, is2v2 = false) {
@@ -286,7 +283,7 @@ export function getDuplicateEquipBlockInfo(state, clickedUid, is2v2 = false) {
   return null;
 }
 
-const SUMMON_OPS = new Set(['specialSummon', 'stealGraveMonster', 'summonAsTrapMonster', 'spawnTokens', 'reviveSelfFromGrave']);
+const SUMMON_OPS = new Set(['specialSummon', 'specialSummonFromDeck', 'stealGraveMonster', 'summonAsTrapMonster', 'spawnTokens', 'reviveSelfFromGrave']);
 export const markMonsterSummonedThisTurn = (state, seat) => { if (state && typeof seat === 'number') (state.summonedMonsterThisTurn ||= {})[seat] = true; };
 export const isSummonLockedThisTurn = (state, seat) => Boolean(state?.summonLockedThisTurn?.[seat]);
 export const effectSummonsMonster = (effect) => Boolean((effect?.do || []).some((op) => SUMMON_OPS.has(op?.op)));

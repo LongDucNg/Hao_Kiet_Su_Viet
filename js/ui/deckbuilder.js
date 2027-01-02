@@ -41,7 +41,9 @@ function buildPoolOptionsHtml(selectedPool) {
     const count = ARCHETYPE_POOLS[id]?.length || 0;
     return `<option value="${escapeHtml(id)}"${selectedPool === id ? ' selected' : ''}>${escapeHtml(`${label} (${count})`)}</option>`;
   }).join('');
+  const hlCount = CARDS.filter((c) => c.series === 'hac_long').length;
   const specialOpts = [
+    ['series:hac_long', `${tr('Nhóm Hắc Long [HL]', 'Black Dragon Series [HL]')} (${hlCount})`],
     ['universal', `UNIVERSAL_STAPLES · ${tr('Đa Dụng Hoàng Triều', 'Universal Staples')} (${UNIVERSAL_STAPLES.length})`],
     ['divine_independent', `DIVINE_CARDS · ${tr('Tứ Bất Tử (Hệ Thần)', 'Four Immortals (Divine)')} (${DIVINE_CARDS.length})`]
   ].map(([val, text]) => `<option value="${val}"${selectedPool === val ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');

@@ -8,6 +8,7 @@ import { renderRightUtilityRail, renderVerticalPhaseLadder, updateClockDisplay }
 import { buildCardMenuActions } from './card_menu.js';
 import { animateArenaResize, captureArenaRects, renderTagCenterPopup } from './duel_ux.js';
 import { renderTagHistoryPanelHtml } from './tag_history.js';
+import { collectTeamGraveCards } from './grave_picker.js';
 import { renderTagSurrenderDock } from './tag_surrender_ui.js';
 import { buildTagPromptDock, isTagViewerInControl, renderSeatHudCard, renderTagSlotHtml, renderTagWatchDock } from './tag_slots.js';
 
@@ -19,7 +20,7 @@ export function collectTagUiRefs(container, viewerSeat = 0) {
   const oppDeckSeat = Number(container.dataset?.oppPileSeat ?? -1);
   const handOwnerSeat = Number(selfHand?.dataset?.handSeat ?? viewerSeat);
   const deckEls = [0, 1, 2, 3].map((s) => (s === allyDeckSeat ? (q('#tag-self-deck') || q(`[data-seat-deck="${s}"]`)) : (s === oppDeckSeat ? (q('#tag-opp-deck') || q(`[data-seat-deck="${s}"]`)) : (q(`[data-seat-deck="${s}"]`) || playerCards[s]))));
-  const graveEls = [0, 1, 2, 3].map((s) => (s === allyDeckSeat ? (q('#tag-self-grave') || q(`[data-seat-gy="${s}"]`)) : (s === oppDeckSeat ? (q('#tag-opp-grave') || q(`[data-seat-gy="${s}"]`)) : (q(`[data-seat-gy="${s}"]`) || playerCards[s]))));
+  const graveEls = [0, 1, 2, 3].map((s) => (teamOf(s) === teamOf(viewerSeat) ? (q('#tag-self-grave') || q(`[data-seat-gy="${s}"]`)) : (q('#tag-opp-grave') || q(`[data-seat-gy="${s}"]`))));
   const handEls = [0, 1, 2, 3].map((s) => (s === handOwnerSeat && selfHand ? selfHand : (q(`[data-active-hand="${s}"]`) || q(`[data-seat-hand="${s}"]`) || playerCards[s])));
   return {
     fieldEl: board, matEl: q('#tag-mat-root') || board, playerCards, deckEls, handEls, graveEls,
@@ -70,10 +71,6 @@ export function renderTagDuelScreen(container, {
   liveActionText = '', handSwitched = false, tagHistory = []
 }, handlers) {
   if (!container || !viewState) return;
-  const prevRects = captureArenaRects(container);
-  const prevScroll = handSwitched ? 0 : (container.querySelector('#tag-self-hand')?.scrollLeft || 0);
-  const prevHistScroll = container.querySelector('#tag-history-list')?.scrollTop || 0;
-  const prevHistCount = Number(container.dataset?.histCount || 0);
   const myT = teamOf(viewerSeat), oppT = 1 - myT, mateSeat = partnerOf(viewerSeat);
   const myBoard = viewState.teams[myT], oppBoard = viewState.teams[oppT];
   const oppSeats = teamSeats(oppT), oppLeftSeat = oppSeats[0], oppRightSeat = oppSeats[1];
@@ -81,6 +78,13 @@ export function renderTagDuelScreen(container, {
   const myControl = isTagViewerInControl(viewState, legalActions, viewerSeat);
   const watchSeat = typeof viewState.pending?.player === 'number' ? viewState.pending.player : viewState.active;
   const isMateTurn = !myControl && teamOf(watchSeat) === myT && watchSeat === mateSeat;
+  const nextHandMode = (myControl || isMateTurn) ? 'cards' : 'watch';
+  const shouldFlip = Boolean(handSwitched || (container.dataset.handMode && container.dataset.handMode !== nextHandMode));
+  const prevRects = shouldFlip ? captureArenaRects(container) : null;
+  container.dataset.handMode = nextHandMode;
+  const prevScroll = handSwitched ? 0 : (container.querySelector('#tag-self-hand')?.scrollLeft || 0);
+  const prevHistScroll = container.querySelector('#tag-history-list')?.scrollTop || 0;
+  const prevHistCount = Number(container.dataset?.histCount || 0);
 
   // Tự chuyển cọc bộ bài & Mộ 3D theo người đang đi lượt trong phe (cùng phe thấy trực tiếp tay bài của nhau!)
   const allyPileSeat = isMateTurn ? mateSeat : viewerSeat;
@@ -223,13 +227,14 @@ export function renderTagDuelScreen(container, {
     <div id="tag-result-overlay" class="ribbon-screen-overlay hidden" aria-hidden="true"></div>`;
 
   const refs = collectTagUiRefs(container, viewerSeat);
-  const topDef = (list) => { const t = list?.length ? list[list.length - 1] : null; return t && !t.hidden ? getCardDef(t.id) : null; };
+  const allyTeamGraves = collectTeamGraveCards(viewState, myT), oppTeamGraves = collectTeamGraveCards(viewState, oppT);
+  const topGraveDef = (list) => { const t = list?.[0]; return t && !t.hidden ? getCardDef(t.id) : null; };
   renderPhysicalPile(container.querySelector('#tag-opp-deck'), { count: oppPilePl?.deck?.length || 0, label: `${tr('Bộ', 'D')} ${TAG_SEAT_LABELS[oppPileSeat]}`, kind: 'oppDeck' });
   renderPhysicalPile(container.querySelector('#tag-opp-extra'), { count: oppPilePl?.extra?.length || 0, label: `${tr('Phụ', 'EX')} ${TAG_SEAT_LABELS[oppPileSeat]}`, kind: 'oppExtra', onClick: () => handlers.onOpenZone?.('extra', oppPileSeat) });
-  renderPhysicalPile(container.querySelector('#tag-opp-grave'), { count: oppPilePl?.grave?.length || 0, label: `${tr('Mộ', 'GY')} ${TAG_SEAT_LABELS[oppPileSeat]}`, kind: 'oppGrave', topCardDef: topDef(oppPilePl?.grave), onClick: () => handlers.onOpenZone?.('grave', oppPileSeat) });
+  renderPhysicalPile(container.querySelector('#tag-opp-grave'), { count: oppTeamGraves.length, label: tr('Mộ Địch', 'Opp GY'), kind: 'oppGrave', topCardDef: topGraveDef(oppTeamGraves), tooltip: tr(`Xem Mộ phe Đối thủ (${oppTeamGraves.length} lá · 2A & 2B)`, `Inspect Opponent Team GY (${oppTeamGraves.length} · 2A & 2B)`), onClick: () => handlers.onOpenZone?.('grave', 'opp') });
   renderPhysicalPile(container.querySelector('#tag-self-deck'), { count: allyPilePl?.deck?.length || 0, label: `${tr('Bộ', 'D')} ${TAG_SEAT_LABELS[allyPileSeat]}`, kind: 'selfDeck', tooltip: tr('Nhấp để Đầu hàng', 'Click to Surrender'), onClick: () => handlers.onOpenSurrender?.() });
   renderPhysicalPile(container.querySelector('#tag-self-extra'), { count: allyPilePl?.extra?.length || 0, label: `${tr('Phụ', 'EX')} ${TAG_SEAT_LABELS[allyPileSeat]}`, kind: 'selfExtra', onClick: () => handlers.onOpenZone?.('extra', allyPileSeat) });
-  renderPhysicalPile(container.querySelector('#tag-self-grave'), { count: allyPilePl?.grave?.length || 0, label: `${tr('Mộ', 'GY')} ${TAG_SEAT_LABELS[allyPileSeat]}`, kind: 'selfGrave', topCardDef: topDef(allyPilePl?.grave), onClick: () => handlers.onOpenZone?.('grave', allyPileSeat) });
+  renderPhysicalPile(container.querySelector('#tag-self-grave'), { count: allyTeamGraves.length, label: tr('Mộ Phe ta', 'Ally GY'), kind: 'selfGrave', topCardDef: topGraveDef(allyTeamGraves), tooltip: tr(`Xem Mộ Phe ta (${allyTeamGraves.length} lá · 1A & 1B)`, `Inspect Ally Team GY (${allyTeamGraves.length} · 1A & 1B)`), onClick: () => handlers.onOpenZone?.('grave', 'ally') });
 
   renderVerticalPhaseLadder(refs, viewState, legalActions, viewerSeat, { onAction: handlers.onAction }, {
     isAllyTurn: teamOf(viewState.active) === myT, turnChipText: `L${viewState.turn}·${TAG_SEAT_LABELS[viewState.active]}`
@@ -244,7 +249,7 @@ export function renderTagDuelScreen(container, {
     onInspectDef: (def) => renderCardDetail(container.querySelector('#tag-card-detail'), def, {})
   }, { animBusy });
   renderTagSurrenderDock(container.querySelector('#tag-surrender-dock'), viewState, viewerSeat, handlers.onAction);
-  animateArenaResize(container, prevRects, { durationMs: 780, speed: animSpeed, handSwitched });
+  if (shouldFlip && prevRects) animateArenaResize(container, prevRects, { durationMs: 780, speed: animSpeed, handSwitched });
 
   container._tagRenderedActs = promptBuilt.actions;
   const handEl = container.querySelector('#tag-self-hand');

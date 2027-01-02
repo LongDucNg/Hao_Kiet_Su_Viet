@@ -48,6 +48,7 @@ export function mapEventsToSounds(events, viewer = 0, is2v2 = false) {
         break;
       case 'CHAIN_LINK_ADDED':
       case 'CARD_ACTIVATED':
+      case 'ATTACK_NEGATED':
         pushUnique('chain');
         break;
       case 'LP_CHANGED':

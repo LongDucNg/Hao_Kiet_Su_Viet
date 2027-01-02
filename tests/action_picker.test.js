@@ -9,7 +9,7 @@ import { createTagGame, maskTagStateForPlayer } from '../js/engine/tag_state.js'
 import { dispatchTag, getTagLegalActions } from '../js/engine/tag_actions.js';
 import { renderTagCenterPopup } from '../js/ui/duel_ux.js';
 import { buildTagPromptDock } from '../js/ui/tag_slots.js';
-import { renderActions, renderBanner, renderInteractivePanel } from '../js/ui/prompts.js';
+import { renderActions, renderBanner, renderInteractivePanel, renderLog } from '../js/ui/prompts.js';
 
 function makeMockEl(tag = 'div') {
   const listeners = new Map(), attrs = new Map(), classes = new Set();
@@ -235,5 +235,38 @@ export function registerActionPickerTests(test, assert) {
       promptPanel.querySelectorAll('.picker-item')[0].children[1].click();
       assert.equal(discPick?.type, 'SELECT_DISCARD');
     });
+  });
+
+  test('1vs1 Data Log cột phải: áp dụng mọi trận (AI/PvP/Online), gom bài úp địch không lộ tên, soi chi tiết & memoize 0ms', () => {
+    const rawEvents = [
+      { type: 'TURN_START', turn: 2, active: 0 },
+      { type: 'MONSTER_SUMMONED', player: 0, slot: 0, cardUid: 'm1', cardId: 'le_loi', method: 'NORMAL', position: 'ATK', faceUp: true },
+      { type: 'CARD_SET', player: 1, zone: 'spells', slot: 0, cardUid: 'es1', cardId: 'coc_bach_dang' },
+      { type: 'CARD_SET', player: 1, zone: 'spells', slot: 1, cardUid: 'es2', cardId: 'non_la_an_than' },
+      { type: 'CARD_SET', player: 1, zone: 'spells', slot: 2, cardUid: 'es3', cardId: 'non_la_an_than' },
+      { type: 'ATTACK_NEGATED', player: 0, cardUid: 'nl1', cardId: 'non_la_an_than' }
+    ];
+    const dock = makeMockEl('div'), logCount = makeMockEl('span'), eventLog = makeMockEl('ul'), logDrawer = makeMockEl('aside');
+    logDrawer.classList.add('hidden');
+    let inspectedDef = null;
+    const mockUi = { soloHistoryDock: dock, logCount, eventLog, logDrawer };
+
+    renderLog(mockUi, rawEvents, 0, null, { onInspectDef: (d) => { inspectedDef = d; } });
+    assert.ok(dock.innerHTML.includes('id="solo-history-panel"') && dock.innerHTML.includes('id="solo-history-list"'));
+    assert.ok(dock.innerHTML.includes('BẠN') && dock.innerHTML.includes('ĐỊCH'), '1vs1 Data Log phải gắn nhãn BẠN / ĐỊCH');
+    assert.ok(dock.innerHTML.includes('3 lá úp'), '3 lá úp liên tiếp của đối thủ phải gom gọn thành 1 dòng');
+    assert.equal(dock.innerHTML.includes('coc_bach_dang'), false, 'Tuyệt đối không lộ tên lá úp của đối thủ trong 1vs1 Data Log');
+    assert.ok(dock.innerHTML.includes('data-hist-card="le_loi"') && dock.innerHTML.includes('data-hist-card="non_la_an_than"'));
+    assert.equal(eventLog.children.length, 0, 'Khi ngăn Nhật ký chi tiết đang đóng, không dựng DOM thừa ở #event-log');
+
+    // Gọi lại với cùng mảng rawEvents -> memoize 0ms không ghi đè DOM
+    const snap = dock._html;
+    dock._html = snap + '<!--keep-->';
+    renderLog(mockUi, rawEvents, 0, null, { onInspectDef: (d) => { inspectedDef = d; } });
+    assert.ok(dock._html.endsWith('<!--keep-->'), 'Memoize 0ms phải bỏ qua render lại khi lịch sử không đổi');
+
+    // Nhấp bài trong Data Log -> gọi onInspectDef soi chi tiết ngay
+    dock._onHistInspect?.('le_loi');
+    assert.equal(inspectedDef?.id, 'le_loi', 'Chạm bài trong 1vs1 Data Log phải soi chi tiết lá bài');
   });
 }

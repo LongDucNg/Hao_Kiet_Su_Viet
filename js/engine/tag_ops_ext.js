@@ -6,12 +6,13 @@ import { openDiceRollPending } from './dice_rules.js';
 import { createCardInstance } from './state.js';
 import { startReorderTopDeckPending } from './exodia_rules.js';
 import {
-  findTagFieldCard, getAliveTeamSeats, oppTeamOf,
+  findTagFieldCard, getAliveTeamSeats, oppTeamOf, pushTagGrave,
   sendTagMonsterToGrave, sendTagSpellOrFieldToGrave, teamOf, teamSeats
 } from './tag_state.js';
 import { triggerTagCoffinSellers } from './tag_hooks.js';
 import { isCardImmuneToSource, markMonsterSummonedThisTurn } from './card_mechanics.js';
 import { executeNewCardOp } from './card_ops_new.js';
+import { hasEffectDestructionImmunity, tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 export function executeTagExtendedOp(state, link, op, events, helpers) {
   const act = link.player, myT = teamOf(act), oppT = oppTeamOf(act);
@@ -29,9 +30,9 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       loc.card.modifiers.push(mod);
       events.push({ type: 'STAT_MODIFIED', player: act, cardUid: loc.card.uid, cardId: loc.card.id, atk: mod.atk, def: mod.def });
       const st = helpers.getTagEffectiveStats(state, loc.card);
-      if ((isAtk ? st.atk : st.def) <= 0 && !getCardDef(loc.card.id)?.immuneToOppEffectDestroy) {
+      if ((isAtk ? st.atk : st.def) <= 0 && !hasEffectDestructionImmunity(state, loc.card, loc.teamIndex, myT, true) && !tryBanishDragonLordProtection(state, loc.teamIndex, loc.card, events, true)) {
         const dead = sendTagMonsterToGrave(state, loc.teamIndex, loc.slot, events, 'EFFECT');
-        if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+        if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: loc.teamIndex !== myT });
       }
       return true;
     }
@@ -50,10 +51,14 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       if (state.battleContext) state.battleContext.negateDamageTeam = myT;
       events.push({ type: 'BATTLE_DAMAGE_NEGATED', player: act, cardId: link.cardId });
       return true;
-    case 'negateAttack':
+    case 'negateAttack': {
+      const atkUid = state.battleContext?.attackerUid || link.context?.attackerUid || null;
       if (state.battleContext) state.battleContext.attackNegated = true;
-      events.push({ type: 'ATTACK_NEGATED', player: act, cardId: link.cardId });
+      const atkLoc = atkUid ? findTagFieldCard(state, atkUid) : null;
+      if (atkLoc?.zone === 'monsters' && atkLoc.card) { atkLoc.card.attacked = true; atkLoc.card.cannotAttackThisTurn = true; }
+      events.push({ type: 'ATTACK_NEGATED', player: act, attackerUid: atkUid, cardId: link.cardId });
       return true;
+    }
     case 'spawnTokens': {
       const maxCount = op.count || 1;
       let spawned = 0;
@@ -129,10 +134,10 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
         const m = oppB.monsters[slot];
         if (!m || !m.faceUp) continue;
         const md = getCardDef(m.id);
-        if (isCardImmuneToSource(m, md, srcDef) || md?.immuneToOppEffectDestroy) continue;
-        if (helpers.getTagEffectiveStats(state, m).atk >= minAtk) {
+        if (isCardImmuneToSource(m, md, srcDef) || hasEffectDestructionImmunity(state, m, oppT, myT, true)) continue;
+        if (helpers.getTagEffectiveStats(state, m).atk >= minAtk && !tryBanishDragonLordProtection(state, oppT, m, events, true)) {
           const dead = sendTagMonsterToGrave(state, oppT, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: true });
         }
       }
       return true;
@@ -169,7 +174,7 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
       const count = Math.min(op.count || 1, vPl.hand.length);
       for (let i = 0; i < count; i++) {
         const pick = nextInt(state.rngState, vPl.hand.length); state.rngState = pick.rngState;
-        const [card] = vPl.hand.splice(pick.value, 1); vPl.grave.push(card);
+        const [card] = vPl.hand.splice(pick.value, 1); pushTagGrave(state, card.owner ?? victimSeat, card);
         events.push({ type: 'CARD_DISCARDED', player: victimSeat, cardUid: card.uid, cardId: card.id, reason: 'EFFECT' });
         if (getCardDef(card.id)?.kind === 'monster') triggerTagCoffinSellers(state, card.owner, events, helpers.applyTagDamage);
       }
@@ -241,6 +246,14 @@ export function executeTagExtendedOp(state, link, op, events, helpers) {
             if (gi !== -1) return s.players[stSeat].grave.splice(gi, 1)[0];
           }
           return null;
+        },
+        specialSummonCard: helpers.specialSummonTagCard,
+        pushToGrave: pushTagGrave,
+        triggerCoffin: (s, own, evs) => triggerTagCoffinSellers(s, own, evs, helpers.applyTagDamage),
+        applyOppBurn: (s, seat, amt, evs) => {
+          const alive = getAliveTeamSeats(s, oppTeamOf(seat));
+          if (alive.length > 1) { s.pending = { type: 'SELECT_OPPONENT', player: seat, candidates: alive, op: { op: 'damage', amount: amt } }; evs.push({ type: 'PENDING_SET', pending: { ...s.pending } }); }
+          else if (alive.length === 1) helpers.applyTagDamage(s, alive[0], amt, evs, 'EFFECT_DAMAGE');
         }
       });
   }

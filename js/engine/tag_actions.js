@@ -7,21 +7,16 @@ import {
   HAND_LIMIT, TAG_MONSTER_SLOTS, TAG_NO_BATTLE_TURNS, cloneState, eliminateTagPlayer,
   findTagFieldCard, getAliveTeamSeats, partnerOf, sendTagMonsterToGrave, sendTagSpellOrFieldToGrave, teamOf
 } from './tag_state.js';
-import { flushTagExodiaFieldToGraveHooks, isTagMonsterBound } from './tag_hooks.js';
+import { flushTagExodiaFieldToGraveHooks, isTagMonsterBound, isTagTrapLocked } from './tag_hooks.js';
 import { drawTagCard, getTagEffectiveStats, inspectTagSetCardUsability } from './tag_effects.js';
-import {
-  canTagActivateEffect, collectTagEventTriggers, getTagContactFusionActions,
-  getTagSpecialSummonActions, handleTagContactFusion, handleTagSelectOppTribute,
-  handleTagSpecialHandSummon, handleTagSpecialSummonDivine
-} from './tag_special.js';
-import {
-  advanceTagTurn, getTagChainResponseActions, handleTagChainAndPending, openTagCombinedTriggersWindow, resolveTagChain
-} from './tag_chain.js';
+import { canTagActivateEffect, collectTagEventTriggers, getTagContactFusionActions, getTagSpecialSummonActions, handleTagContactFusion, handleTagSelectOppTribute, handleTagSpecialHandSummon, handleTagSpecialSummonDivine } from './tag_special.js';
+import { advanceTagTurn, getTagChainResponseActions, handleTagChainAndPending, openTagCombinedTriggersWindow, resolveTagChain } from './tag_chain.js';
 import { checkExodiaVictory, getExodiaPendingActions, handleOrderTopDeckAction } from './exodia_rules.js';
 import { resolveDiceRollPending } from './dice_rules.js';
 import { getCoinPendingActions } from './coin_rules.js';
 import { canMonsterAttackMore, canSummonWithTributes, consumeSoulExchangeUid, getActiveSoulExchangeMonsters, getRequiredTributesForState, getTributeSelectionPool, getTributeWeightSum, isAttackBlockedBySwords, isBattlePhaseLocked, isSummonLockedThisTurn, markMonsterSummonedThisTurn, recordMonsterAttacked } from './card_mechanics.js';
-import { getTagCostFieldGraveActions, resolveTagCoinFlip } from './tag_summon_ext.js';
+import { finishTagSpecialHandTribute, getTagCostDiscardActions, getTagCostFieldGraveActions, resolveTagCoinFlip } from './tag_summon_ext.js';
+import { getExtraActivationActions, isMonsterEffectNegated } from './hac_long_rules.js';
 import { TAG_SURRENDER_ACTION_TYPES, applyTagSurrenderAction, resolveTagMatchTimeOver, validateTagSurrenderAction } from './tag_surrender.js';
 
 export function getTagLegalActions(state, seat) {
@@ -34,21 +29,19 @@ export function getTagLegalActions(state, seat) {
   if (state.pending) {
     const p = state.pending;
     if (p.type === 'CHAIN_RESPONSE') {
-      if (p.respondingTeam !== myT) return [];
+      if (p.respondingTeam !== myT || (p.passedSeats || []).includes(seat)) return [];
       return [...getTagChainResponseActions(state, seat, p.minSpeed, p.context || {}), { type: 'PASS_CHAIN', player: seat }];
     }
     if (p.player !== seat) return [];
-    if (p.type === 'DISCARD_HAND_LIMIT' || p.type === 'SELECT_COST_DISCARD' || p.type === 'SELECT_EFFECT_DISCARD') {
+    if (p.type === 'SELECT_COST_DISCARD') return getTagCostDiscardActions(state, seat, p);
+    if (p.type === 'DISCARD_HAND_LIMIT' || p.type === 'SELECT_EFFECT_DISCARD') {
       const excl = new Set([...(p.selectedUids || []), p.activation?.cardUid].filter(Boolean));
-      const list = pl.hand.filter((c) => !excl.has(c.uid) && (!p.excludeExodia || !getCardDef(c.id)?.exodiaPiece)).map((c) => ({ type: p.type, player: seat, cardUid: c.uid }));
-      return p.type === 'SELECT_COST_DISCARD' ? [...list, { type: 'CANCEL_PENDING', player: seat }] : list;
+      return pl.hand.filter((c) => !excl.has(c.uid) && (!p.excludeExodia || !getCardDef(c.id)?.exodiaPiece)).map((c) => ({ type: p.type, player: seat, cardUid: c.uid }));
     }
     if (p.type === 'SELECT_TRIBUTE') return [...getTributeSelectionPool(state, p, true).map((m) => ({ type: 'SELECT_TRIBUTE', player: seat, targetUid: m.uid })), { type: 'CANCEL_PENDING', player: seat }];
     if (p.type === 'SELECT_COST_TRIBUTE') {
       const chosen = new Set(p.selectedUids || []);
-      const list = [...board.monsters, ...getActiveSoulExchangeMonsters(state, seat, true)].filter((m) => m && m.uid !== p.excludeUid && !chosen.has(m.uid) && (!Number.isFinite(p.maxAtk) || (m.faceUp && getTagEffectiveStats(state, m).atk <= p.maxAtk)))
-        .map((m) => ({ type: 'SELECT_COST_TRIBUTE', player: seat, targetUid: m.uid }));
-      return [...list, { type: 'CANCEL_PENDING', player: seat }];
+      return [...[...board.monsters, ...getActiveSoulExchangeMonsters(state, seat, true)].filter((m) => m && m.uid !== p.excludeUid && !chosen.has(m.uid) && (!Number.isFinite(p.maxAtk) || (m.faceUp && getTagEffectiveStats(state, m).atk <= p.maxAtk))).map((m) => ({ type: 'SELECT_COST_TRIBUTE', player: seat, targetUid: m.uid })), { type: 'CANCEL_PENDING', player: seat }];
     }
     if (p.type === 'SELECT_COST_FIELD_GRAVE') return getTagCostFieldGraveActions(state, seat, p);
     if (p.type === 'SELECT_OPP_TRIBUTE') {
@@ -92,9 +85,8 @@ export function getTagLegalActions(state, seat) {
       for (const c of pl.hand) {
         const def = getCardDef(c.id);
         if (!def || def.kind !== 'monster' || (def.sub || []).includes('fusion') || (def.sub || []).includes('ritual') || def.specialSummonOnly) continue;
-        if (!canSummonWithTributes(state, seat, def, true)) continue;
-        if (!summonLocked) actions.push({ type: 'NORMAL_SUMMON', player: seat, cardUid: c.uid });
-        if (!def.divine) actions.push({ type: 'NORMAL_SET', player: seat, cardUid: c.uid });
+        if (!summonLocked && canSummonWithTributes(state, seat, def, true, false)) actions.push({ type: 'NORMAL_SUMMON', player: seat, cardUid: c.uid });
+        if (!def.divine && canSummonWithTributes(state, seat, def, true, true)) actions.push({ type: 'NORMAL_SET', player: seat, cardUid: c.uid });
       }
     }
     if (!summonLocked) actions.push(...getTagSpecialSummonActions(state, seat), ...getTagContactFusionActions(state, seat));
@@ -109,11 +101,10 @@ export function getTagLegalActions(state, seat) {
     board.monsters.forEach((m, slot) => {
       if (!m || !m.faceUp || (m.controller ?? m.owner) !== seat) return;
       normalizeCardEffects(getCardDef(m.id)).forEach((eff, idx) => {
-        if (eff.on === 'ignition' && canTagActivateEffect(state, seat, m, 'monsters', eff)) {
-          actions.push({ type: 'ACTIVATE_EFFECT', player: seat, cardUid: m.uid, zone: 'monsters', slot, effectIndex: idx });
-        }
+        if (eff.on === 'ignition' && eff.zone !== 'grave' && canTagActivateEffect(state, seat, m, 'monsters', eff)) actions.push({ type: 'ACTIVATE_EFFECT', player: seat, cardUid: m.uid, zone: 'monsters', slot, effectIndex: idx });
       });
     });
+    actions.push(...getExtraActivationActions(state, seat, true, { canActivateFn: canTagActivateEffect, trapLocked: isTagTrapLocked(state), inMain: true, inBattle: false, isChain: false, minSpeed: 1 }));
     const hasEmptyST = board.spells.some((s) => s === null);
     for (let i = 0; i < pl.hand.length; i++) {
       const c = pl.hand[i], def = getCardDef(c.id);
@@ -151,17 +142,17 @@ export function getTagLegalActions(state, seat) {
     actions.push({ type: 'CHANGE_PHASE', player: seat, phase: 'EP' });
   } else if (state.phase === 'BP' && state.turn > TAG_NO_BATTLE_TURNS) {
     if (!isAttackBlockedBySwords(state, myT, true)) {
-      const oppMons = oppBoard.monsters.filter(Boolean), oppAlive = getAliveTeamSeats(state, oppT);
+      const oppMons = oppBoard.monsters.filter(Boolean), oppAlive = getAliveTeamSeats(state, oppT), tLock = isTagTrapLocked(state);
       for (const m of board.monsters) {
         if (!m || !m.faceUp || m.position !== 'ATK' || m.cannotAttackThisTurn || m.cannotAttackForever || isTagMonsterBound(state, m.uid)) continue;
         const def = getCardDef(m.id);
         if (oppMons.length === 0) {
-          if (canMonsterAttackMore(m, null)) for (const tp of oppAlive) actions.push({ type: 'DECLARE_ATTACK', player: seat, attackerUid: m.uid, targetUid: null, targetPlayer: tp });
+          if (canMonsterAttackMore(m, null, state, true, tLock)) for (const tp of oppAlive) actions.push({ type: 'DECLARE_ATTACK', player: seat, attackerUid: m.uid, targetUid: null, targetPlayer: tp });
         } else {
-          if (def?.directAttackRule === 'allOppAtkMin1600' && canMonsterAttackMore(m, null) && oppMons.every((d) => d.faceUp && getTagEffectiveStats(state, d).atk >= 1600)) {
+          if (def?.directAttackRule === 'allOppAtkMin1600' && !isMonsterEffectNegated(m) && canMonsterAttackMore(m, null, state, true, tLock) && oppMons.every((d) => d.faceUp && getTagEffectiveStats(state, d).atk >= 1600)) {
             for (const tp of oppAlive) actions.push({ type: 'DECLARE_ATTACK', player: seat, attackerUid: m.uid, targetUid: null, targetPlayer: tp });
           }
-          for (const d of oppMons) if (canMonsterAttackMore(m, d.uid)) actions.push({ type: 'DECLARE_ATTACK', player: seat, attackerUid: m.uid, targetUid: d.uid, targetPlayer: d.controller ?? d.owner });
+          for (const d of oppMons) if (canMonsterAttackMore(m, d.uid, state, true, tLock)) actions.push({ type: 'DECLARE_ATTACK', player: seat, attackerUid: m.uid, targetUid: d.uid, targetPlayer: d.controller ?? d.owner });
         }
       }
     }
@@ -187,7 +178,7 @@ function finishNormalTagSummon(next, seat, card, isSet, isTribute, events) {
   next.players[seat].normalSummonUsed = true;
   Object.assign(card, { controller: seat, faceUp: !isSet, position: isSet ? 'DEF' : 'ATK', summonTurn: next.turn, setTurn: isSet ? next.turn : null, attacked: false, cannotAttackThisTurn: false, positionChangedTurn: null, equips: [], modifiers: [] });
   board.monsters[slot] = card;
-  const trib = (next.pendingTributedCards || []).splice(0);
+  const trib = (next.pendingTributedCards || []).splice(0), f2g = (next.pendingFieldToGraveTriggers || []).splice(0);
   events.push({ type: isSet ? 'CARD_SET' : 'MONSTER_SUMMONED', player: seat, owner: card.owner, controller: seat, team: myT, zone: 'monsters', slot, cardUid: card.uid, cardId: card.id, method: isTribute ? 'TRIBUTE' : 'NORMAL', position: isSet ? 'SET' : 'ATK', faceUp: !isSet });
   if (!isSet) {
     markMonsterSummonedThisTurn(next, seat);
@@ -195,8 +186,12 @@ function finishNormalTagSummon(next, seat, card, isSet, isTribute, events) {
     const trigs = [...collectTagEventTriggers(next, 'normalSummon', ctx), ...collectTagEventTriggers(next, 'oppSummon', ctx)];
     if (isTribute) trigs.push(...collectTagEventTriggers(next, 'tributeSummon', ctx));
     if (trib.length) trigs.push(...collectTagEventTriggers(next, 'tributed', { tributedCards: trib }));
+    if (f2g.length) trigs.push(...collectTagEventTriggers(next, 'fieldToGrave', { fieldToGraveCards: f2g }));
     openTagCombinedTriggersWindow(next, trigs, seat, ctx, events, true);
-  } else if (trib.length) openTagCombinedTriggersWindow(next, collectTagEventTriggers(next, 'tributed', { tributedCards: trib }), seat, {}, events, false);
+  } else {
+    const trigs = [...(trib.length ? collectTagEventTriggers(next, 'tributed', { tributedCards: trib }) : []), ...(f2g.length ? collectTagEventTriggers(next, 'fieldToGrave', { fieldToGraveCards: f2g }) : [])];
+    if (trigs.length) openTagCombinedTriggersWindow(next, trigs, seat, {}, events, false);
+  }
 }
 
 export function dispatchTag(state, action) {
@@ -214,6 +209,10 @@ export function dispatchTag(state, action) {
     return finalize();
   }
   if (action.type === 'CHANGE_PHASE') {
+    if (next.phase === 'BP' && action.phase !== 'BP') {
+      const bpTrigs = collectTagEventTriggers(next, 'endOfBattlePhase', { event: 'END_OF_BATTLE' });
+      if (bpTrigs.length > 0) { next.continuation = { type: 'TAG_CHANGE_PHASE_AFTER_BP', targetPhase: action.phase }; openTagCombinedTriggersWindow(next, bpTrigs, seat, { event: 'END_OF_BATTLE' }, events, false); return finalize(); }
+    }
     if (action.phase === 'EP') {
       next.phase = 'EP'; events.push({ type: 'PHASE_CHANGE', phase: 'EP', turn: next.turn, active: seat });
       if (pl.hand.length > HAND_LIMIT) { next.pending = { type: 'DISCARD_HAND_LIMIT', player: seat, count: pl.hand.length - HAND_LIMIT }; events.push({ type: 'PENDING_SET', pending: { ...next.pending } }); }
@@ -222,7 +221,7 @@ export function dispatchTag(state, action) {
     return finalize();
   }
   if (action.type === 'NORMAL_SUMMON' || action.type === 'NORMAL_SET') {
-    const idx = pl.hand.findIndex((c) => c.uid === action.cardUid), card = pl.hand[idx], req = getRequiredTributesForState(next, seat, getCardDef(card.id));
+    const idx = pl.hand.findIndex((c) => c.uid === action.cardUid), card = pl.hand[idx], req = getRequiredTributesForState(next, seat, getCardDef(card.id), action.type === 'NORMAL_SET');
     if (req > 0) { next.pending = { type: 'SELECT_TRIBUTE', player: seat, cardUid: card.uid, mode: action.type, required: req, selectedUids: [] }; events.push({ type: 'PENDING_SET', pending: { ...next.pending } }); return finalize(); }
     pl.hand.splice(idx, 1); finishNormalTagSummon(next, seat, card, action.type === 'NORMAL_SET', false, events); return finalize();
   }
@@ -231,6 +230,7 @@ export function dispatchTag(state, action) {
     if (getTributeWeightSum(next, p, sel, true) < p.required) { next.pending = { ...p, selectedUids: sel }; return finalize(); }
     next.pending = null;
     for (const uid of sel) { const loc = findTagFieldCard(next, uid); if (loc?.zone === 'monsters') { sendTagMonsterToGrave(next, loc.teamIndex, loc.slot, events, 'TRIBUTE'); consumeSoulExchangeUid(next, uid); } }
+    if (p.mode === 'SPECIAL_HAND') { finishTagSpecialHandTribute(next, seat, p, events, collectTagEventTriggers, openTagCombinedTriggersWindow); return finalize(); }
     const [card] = pl.hand.splice(pl.hand.findIndex((c) => c.uid === p.cardUid), 1);
     finishNormalTagSummon(next, seat, card, p.mode === 'NORMAL_SET', true, events); return finalize();
   }
@@ -250,9 +250,10 @@ export function dispatchTag(state, action) {
     const res = action.type === 'SELECT_OPP_TRIBUTE' ? handleTagSelectOppTribute(next, action, events) : handleTagSpecialHandSummon(next, action, events);
     if (res?.card) {
       const ctx = { event: 'SUMMON', summonKind: 'special', summonPlayer: res.controller, summonedUid: res.card.uid, summonedAtk: getTagEffectiveStats(next, res.card).atk, sourceUid: res.card.uid };
-      const trib = (next.pendingTributedCards || []).splice(0);
+      const trib = (next.pendingTributedCards || []).splice(0), f2g = (next.pendingFieldToGraveTriggers || []).splice(0);
       const trigs = [...collectTagEventTriggers(next, 'specialSummon', ctx), ...collectTagEventTriggers(next, 'oppSummon', ctx)];
       if (trib.length) trigs.push(...collectTagEventTriggers(next, 'tributed', { tributedCards: trib }));
+      if (f2g.length) trigs.push(...collectTagEventTriggers(next, 'fieldToGrave', { fieldToGraveCards: f2g }));
       openTagCombinedTriggersWindow(next, trigs, res.controller, ctx, events, true);
     }
     return finalize();
@@ -271,28 +272,24 @@ export function dispatchTag(state, action) {
   }
   if (action.type === 'SET_SPELL_TRAP') {
     const [card] = pl.hand.splice(pl.hand.findIndex((c) => c.uid === action.cardUid), 1), isField = (getCardDef(card.id).sub || []).includes('field');
-    card.controller = seat; card.faceUp = false; card.setTurn = next.turn; let slot = 0;
-    if (isField) { if (board.field) sendTagSpellOrFieldToGrave(next, myT, 'field', 0, events, 'REPLACED'); board.field = card; }
-    else { slot = board.spells.findIndex((s) => s === null); board.spells[slot] = card; }
-    events.push({ type: 'CARD_SET', player: seat, owner: card.owner, controller: seat, team: myT, zone: isField ? 'field' : 'spells', slot, cardUid: card.uid, cardId: card.id });
-    return finalize();
+    card.controller = seat; card.faceUp = false; card.setTurn = next.turn;
+    const slot = isField ? 0 : board.spells.findIndex((s) => s === null);
+    if (isField) { if (board.field) sendTagSpellOrFieldToGrave(next, myT, 'field', 0, events, 'REPLACED'); board.field = card; } else board.spells[slot] = card;
+    events.push({ type: 'CARD_SET', player: seat, owner: card.owner, controller: seat, team: myT, zone: isField ? 'field' : 'spells', slot, cardUid: card.uid, cardId: card.id }); return finalize();
   }
   if (action.type === 'DECLARE_ATTACK') {
     const loc = findTagFieldCard(next, action.attackerUid), defLoc = action.targetUid ? findTagFieldCard(next, action.targetUid) : null;
     recordMonsterAttacked(loc.card, action.targetUid);
-    const oppB = next.teams[1 - myT];
-    next.battleContext = { attackerPlayer: seat, attackerUid: action.attackerUid, targetUid: action.targetUid, targetPlayer: action.targetPlayer, oppMonsterCountBefore: oppB.monsters.filter(Boolean).length };
+    next.battleContext = { attackerPlayer: seat, attackerUid: action.attackerUid, targetUid: action.targetUid, targetPlayer: action.targetPlayer, oppMonsterCountBefore: next.teams[1 - myT].monsters.filter(Boolean).length };
     next.continuation = { type: 'RESUME_TAG_BATTLE' };
     events.push({ type: 'ATTACK_DECLARED', player: seat, team: myT, attackerUid: action.attackerUid, attackerSlot: loc.slot, targetUid: action.targetUid, targetPlayer: action.targetPlayer });
     const ctx = { event: 'ATTACK', attackerPlayer: seat, attackerUid: action.attackerUid, targetUid: action.targetUid, targetId: defLoc?.card?.id || null, sourceUid: action.attackerUid, attackerAtk: getTagEffectiveStats(next, loc.card).atk, targetAtk: defLoc?.card?.faceUp ? getTagEffectiveStats(next, defLoc.card).atk : -1, direct: action.targetUid === null };
-    openTagCombinedTriggersWindow(next, collectTagEventTriggers(next, 'attackDeclared', ctx), seat, ctx, events, true);
-    return finalize();
+    openTagCombinedTriggersWindow(next, collectTagEventTriggers(next, 'attackDeclared', ctx), seat, ctx, events, true); return finalize();
   }
   if (action.type === 'ORDER_TOP_DECK') { handleOrderTopDeckAction(next, action, events); resolveTagChain(next, events); return finalize(); }
   if (action.type === 'ROLL_DICE') { resolveDiceRollPending(next, action, events, { getMonsters: (s, side, act) => s.teams[side === 'opp' ? 1 - teamOf(act) : teamOf(act)].monsters, getStats: getTagEffectiveStats }); resolveTagChain(next, events); return finalize(); }
   if (action.type === 'FLIP_COIN') { resolveTagCoinFlip(next, action, events); resolveTagChain(next, events); return finalize(); }
-  handleTagChainAndPending(next, action, events);
-  return finalize();
+  handleTagChainAndPending(next, action, events); return finalize();
 }
 
 export const getTagSimultaneousOrder = (state) => [state.active, partnerOf(state.active), (state.active + 1) % 4, (state.active + 3) % 4].filter((s) => !state.players[s]?.eliminated);

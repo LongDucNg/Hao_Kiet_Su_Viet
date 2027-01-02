@@ -11,6 +11,7 @@ import { findTagFieldCard, oppTeamOf, teamOf, teamSeats } from './tag_state.js';
 import { isTagTrapLocked } from './tag_hooks.js';
 import { canTagPayCost, getTagFusionCandidates, getTagValidTargets } from './tag_effects.js';
 import { canTagPerformRitual, findTagContactMaterials } from './tag_special.js';
+import { canPayHacLongCost, hasHacLongResolutionTarget, isMonsterEffectNegated, playerHasNoFieldCards } from './hac_long_rules.js';
 
 function describeTargetSpec(spec) {
   if (!spec) return 'Không có mục tiêu hợp lệ.';
@@ -64,6 +65,11 @@ function checkCostReason(state, playerIndex, cost, card, is2v2) {
     const ok = is2v2 ? canTagPayCost(state, playerIndex, cost, card).ok : canPayCost(state, playerIndex, cost, card);
     if (!ok) return Number.isFinite(cost.maxAtk) ? `Cần ${cost.tributeMonsters} quái ngửa ATK ≤ ${cost.maxAtk} để hiến tế.` : `Cần ${cost.tributeMonsters} quái khác trên sân để hiến tế.`;
   }
+  if (!canPayHacLongCost(state, playerIndex, cost, card, is2v2)) {
+    if (cost.sendEquippedToGrave) return 'Cần có ít nhất 1 lá Trang Bị đang gắn trên lá này để gửi vào Mộ.';
+    if (cost.sendSelfEquipToGrave) return 'Cần có ít nhất 1 lá Trang Bị của bạn trên sân để gửi vào Mộ.';
+    return 'Trên tay không có lá bài đúng điều kiện để bỏ trả chi phí.';
+  }
   return null;
 }
 
@@ -81,6 +87,8 @@ function checkConditionReason(state, playerIndex, eff, card, is2v2) {
   if (cond.minSelfFaceUpMonsters && myMons.filter((m) => m && m.faceUp).length < cond.minSelfFaceUpMonsters) return 'Cần có ít nhất 1 quái ngửa trên sân mình.';
   if (cond.minOppMonsters && oppMons.filter(Boolean).length < cond.minOppMonsters) return 'Đối thủ không có quái trên sân.';
   if (cond.minOppFaceUpMonsters && oppMons.filter((m) => m && m.faceUp).length < cond.minOppFaceUpMonsters) return 'Đối thủ không có quái ngửa trên sân.';
+  if (cond.hasSeriesFaceUp && !myMons.some((m) => m && m.faceUp && getCardDef(m.id)?.series === cond.hasSeriesFaceUp)) return 'Cần có quái Hắc Long ngửa trên sân.';
+  if (Number.isFinite(cond.minDeckCards) && (pl.deck?.length || 0) < cond.minDeckCards) return `Bộ bài cần còn ít nhất ${cond.minDeckCards} lá.`;
   if (cond.hasOnField) {
     const myB = is2v2 ? state.teams[teamOf(playerIndex)] : pl;
     const upIds = new Set([...myB.monsters.filter((m) => m?.faceUp).map((m) => m.id), ...myB.spells.filter((s) => s?.faceUp).map((s) => s.id), ...(myB.field?.faceUp ? [myB.field.id] : [])]);
@@ -141,6 +149,7 @@ function checkResolutionReason(state, playerIndex, eff, card, zone, is2v2) {
     if (op.op === 'destroy' && op.scope === 'allOppAttackMonsters' && !oppB.monsters.some((m) => m && m.faceUp && m.position === 'ATK')) return 'Đối thủ không có quái ở thế Công.';
     if (op.op === 'search' && !pl.deck.some((c) => matchesNormalizedFilter(getCardDef(c.id), op.filter))) return 'Bộ bài không còn lá phù hợp để tìm.';
   }
+  if (!hasHacLongResolutionTarget(state, playerIndex, eff, card, is2v2)) return 'Không đủ lá bài phù hợp trong tay/Bộ bài hoặc ô sân trống để thực thi.';
   return null;
 }
 
@@ -160,6 +169,9 @@ function getSpecialSummonReason(state, playerIndex, card, def, is2v2) {
   if (def.summonBanishGrave) {
     if (!myB.monsters.some((m) => m === null)) return 'Sân quái đã đầy, không còn ô trống.';
     return `Cần ít nhất ${def.summonBanishGrave.count || 3} quái Âm Ty trong Mộ để trục xuất.`;
+  }
+  if (def.summonTributeFilter) {
+    return (state.usedEffectsThisTurn || []).includes(`${playerIndex}:${def.id}:specialHand`) ? 'Đã dùng lượt Triệu hồi Đặc biệt lá này trong lượt.' : 'Cần có ít nhất 1 quái Hắc Long trên sân để hiến tế.';
   }
   if (Number.isFinite(def.summonTributeOpp)) {
     if (pl.normalSummonUsed) return 'Đã dùng lượt Triệu hồi Thường trong lượt này.';
@@ -213,7 +225,9 @@ export function getDisabledCardMenuItems(state, playerIndex, cardUid, legalActio
   } else if (zone === 'hand' && def.kind === 'spell') {
     targetEff = effs.find((e) => e.on === 'activate') || null;
   } else if (zone === 'hand' && def.kind === 'monster') {
-    targetEff = effs.find((e) => e.zone === 'hand') || null;
+    targetEff = effs.find((e) => e.zone === 'hand' || e.zone === 'handOrField') || null;
+  } else if (zone === 'hand' && def.kind === 'trap' && def.activatableFromHandIfNoFieldCards) {
+    targetEff = effs.find((e) => e.on === 'activate') || null;
   } else if ((zone === 'spells' || zone === 'field') && !card.faceUp) {
     targetEff = effs.find((e) => ['activate', 'oppAttackDeclared', 'oppDirectAttack', 'oppSummon', 'chainRespond'].includes(e.on)) || (def.kind === 'trap' && subs.includes('continuous') ? { on: 'activate', speed: 2, do: [], targets: [] } : null);
   }
@@ -222,6 +236,8 @@ export function getDisabledCardMenuItems(state, playerIndex, cardUid, legalActio
   let reason = null;
   let duplicateEquip = null;
   if (!isOwner && zone === 'monsters') reason = 'Quái này thuộc quyền điều khiển của đồng đội.';
+  else if (zone === 'monsters' && isMonsterEffectNegated(card)) reason = 'Hiệu ứng của quái này đang bị vô hiệu hóa đến hết lượt.';
+  else if (zone === 'hand' && def.kind === 'trap' && def.activatableFromHandIfNoFieldCards && !playerHasNoFieldCards(state, playerIndex, is2v2)) reason = 'Chỉ kích hoạt từ tay khi bạn không có lá nào trên sân (hoặc úp xuống sân trước).';
   else if (def.kind === 'trap' && (is2v2 ? isTagTrapLocked(state) : isTrapLocked(state))) reason = 'Bị Thạch Nhân Phá Trận cấm kích hoạt mọi lá Bẫy.';
   else if ((zone === 'spells' || zone === 'field') && !card.faceUp && card.setTurn === state.turn && (def.kind === 'trap' || subs.includes('quick'))) reason = 'Bẫy / Phép Tức Thời vừa úp không thể kích hoạt ngay trong lượt này.';
   else if (state.pending && !isChainWin) reason = 'Hoàn tất lựa chọn hiện tại trước khi kích hoạt hiệu ứng khác.';

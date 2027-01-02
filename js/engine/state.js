@@ -3,6 +3,7 @@
 import { createRngState, shuffleArray } from './rng.js';
 import { getCardDef } from '../data/cards.js';
 import { applyFieldToGraveSpellHeal, cleanupBoundTraps, cleanupDestinyBoardChain, triggerCoffinSellers } from './board_hooks.js';
+import { pushFieldToGraveTriggerIfNeeded } from './hac_long_ops.js';
 import { maskDicePending } from './dice_rules.js';
 import { maskCoinPending } from './coin_rules.js';
 
@@ -30,8 +31,8 @@ export function createCardInstance(cardId, owner, uid) {
 
 export function resetCardFieldProps(card) {
   card.faceUp = false; card.position = null; card.setTurn = null; card.summonTurn = null;
-  card.attacked = false; card.attackedTargetUids = []; card.cannotAttackThisTurn = false; card.cannotAttackForever = false;
-  card.positionChangedTurn = null; card.equips = []; card.equipTargetUid = null;
+  card.attacked = false; card.attackedDirect = false; card.attackedTargetUids = []; card.cannotAttackThisTurn = false; card.cannotAttackForever = false; card.battledThisTurn = false; card.effectsNegatedUntilEndOfTurn = false;
+  card.positionChangedTurn = null; card.equips = []; card.equipTargetUid = null; card.isMonsterEquip = false; card.equipAtkBonus = 0;
   card.boundTargetUid = null; card.isTrapMonster = false; card.trapMonsterStats = null;
   card.destroyAtEndPhase = false; card.battleProtectedByUids = []; card.swordsTurnsLeft = 0; card.swordsOwnerSide = null; card.modifiers = [];
 }
@@ -136,6 +137,7 @@ export function destroyAttachedEquips(state, equipUids, events) {
         resetCardFieldProps(eq);
         state.players[ownerIdx].grave.push(eq);
         events.push({ type: 'EQUIP_DESTROYED', player: ownerIdx, cardUid: eq.uid, cardId: eq.id, reason: 'TARGET_LEFT_FIELD' });
+        pushFieldToGraveTriggerIfNeeded(state, eq, 'TARGET_LEFT_FIELD');
         applyFieldToGraveSpellHeal(state, eq, events);
       }
     }
@@ -165,6 +167,7 @@ export function sendMonsterToGrave(state, playerIndex, slotIndex, events, reason
   if (!isToken && (monster.id === 'ngu_linh_long_huu' || monster.id === 'ngu_linh_lan_ta')) {
     (state.pendingFieldToGraveCards ||= []).push({ cardUid: monster.uid, cardId: monster.id, owner: ownerIdx, reason });
   }
+  pushFieldToGraveTriggerIfNeeded(state, monster, reason);
   destroyAttachedEquips(state, attachedEquips, events);
   cleanupBoundTraps(state, monster.uid, events, sendSpellOrFieldToGrave);
   if (!isToken) triggerCoffinSellers(state, ownerIdx, events, checkVictoryByLP);
@@ -191,6 +194,7 @@ export function sendSpellOrFieldToGrave(state, playerIndex, zone, slotIndex, eve
     cardUid: card.uid, cardId: card.id, reason
   });
   cleanupDestinyBoardChain(state, playerIndex, card.id, events, sendSpellOrFieldToGrave);
+  pushFieldToGraveTriggerIfNeeded(state, card, reason);
   applyFieldToGraveSpellHeal(state, card, events);
   return card;
 }

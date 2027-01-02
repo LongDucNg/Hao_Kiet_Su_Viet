@@ -10,9 +10,9 @@ import { BO3_WIN_REWARD, createMemoryStorage, getBo3WinRewardCount, loadProfile,
 const errors = [];
 const assert = (cond, msg) => { if (!cond) errors.push(msg); };
 
-// 1. Đủ 208 lá, không trùng ID, đủ 18 archetype
-assert(CARDS.length === 208, `Tổng số lá phải là 208 (nhận ${CARDS.length})`);
-assert(Object.keys(CARDS_BY_ID).length === 208, `ID duy nhất phải là 208 (nhận ${Object.keys(CARDS_BY_ID).length})`);
+// 1. Đủ 228 lá, không trùng ID, đủ 18 archetype
+assert(CARDS.length === 228, `Tổng số lá phải là 228 (nhận ${CARDS.length})`);
+assert(Object.keys(CARDS_BY_ID).length === 228, `ID duy nhất phải là 228 (nhận ${Object.keys(CARDS_BY_ID).length})`);
 assert(ARCHETYPE_IDS.length === 18 && Object.keys(ARCHETYPE_POOLS).length === 18, 'Phải có đủ 18 Archetype');
 assert(UNIVERSAL_STAPLES.length === 15 && DIVINE_CARDS.length === 4, 'Đủ 15 Staples và 4 Thần Minh');
 

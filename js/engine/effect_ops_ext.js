@@ -7,6 +7,7 @@ import { PLAYER_COUNT, checkVictoryByLP, createCardInstance, findFieldCard, send
 import { triggerCoffinSellers } from './board_hooks.js';
 import { isCardImmuneToSource, markMonsterSummonedThisTurn } from './card_mechanics.js';
 import { executeNewCardOp } from './card_ops_new.js';
+import { hasEffectDestructionImmunity, tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 export function findAnyCardByUid(state, uid) {
   if (!state || !uid) return null;
@@ -42,9 +43,9 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       loc.card.modifiers.push(mod);
       events.push({ type: 'STAT_MODIFIED', player: selfIdx, cardUid: loc.card.uid, cardId: loc.card.id, atk: mod.atk, def: mod.def });
       const stats = helpers.getEffectiveStats(state, loc.card);
-      if ((isAtk ? stats.atk : stats.def) <= 0 && !getCardDef(loc.card.id)?.immuneToOppEffectDestroy) {
+      if ((isAtk ? stats.atk : stats.def) <= 0 && !hasEffectDestructionImmunity(state, loc.card, loc.playerIndex, selfIdx, false) && !tryBanishDragonLordProtection(state, loc.playerIndex, loc.card, events, false)) {
         const dead = sendMonsterToGrave(state, loc.playerIndex, loc.slot, events, 'EFFECT');
-        if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+        if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: loc.playerIndex !== selfIdx });
       }
       return true;
     }
@@ -67,10 +68,14 @@ export function executeExtendedOp(state, link, op, events, helpers) {
       if (state.battleContext) state.battleContext.negateDamageFor = selfIdx;
       events.push({ type: 'BATTLE_DAMAGE_NEGATED', player: selfIdx, cardId: link.cardId });
       return true;
-    case 'negateAttack':
+    case 'negateAttack': {
+      const atkUid = state.battleContext?.attackerUid || link.context?.attackerUid || null;
       if (state.battleContext) state.battleContext.attackNegated = true;
-      events.push({ type: 'ATTACK_NEGATED', player: selfIdx, cardId: link.cardId });
+      const atkLoc = atkUid ? findFieldCard(state, atkUid) : null;
+      if (atkLoc?.zone === 'monsters' && atkLoc.card) { atkLoc.card.attacked = true; atkLoc.card.cannotAttackThisTurn = true; }
+      events.push({ type: 'ATTACK_NEGATED', player: selfIdx, attackerUid: atkUid, cardId: link.cardId });
       return true;
+    }
     case 'spawnTokens': {
       const pl = state.players[selfIdx];
       const maxCount = op.count || 1;
@@ -115,10 +120,10 @@ export function executeExtendedOp(state, link, op, events, helpers) {
         const m = opp.monsters[slot];
         if (!m || !m.faceUp) continue;
         const mDef = getCardDef(m.id);
-        if (isCardImmuneToSource(m, mDef, srcDef) || mDef?.immuneToOppEffectDestroy) continue;
-        if (helpers.getEffectiveStats(state, m).atk >= minAtk) {
+        if (isCardImmuneToSource(m, mDef, srcDef) || hasEffectDestructionImmunity(state, m, oppIdx, selfIdx, false)) continue;
+        if (helpers.getEffectiveStats(state, m).atk >= minAtk && !tryBanishDragonLordProtection(state, oppIdx, m, events, false)) {
           const dead = sendMonsterToGrave(state, oppIdx, slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: true });
         }
       }
       return true;
@@ -239,6 +244,14 @@ export function executeExtendedOp(state, link, op, events, helpers) {
         takeFromSelfGrave: (s, uid) => {
           const gi = s.players[selfIdx].grave.findIndex((c) => c.uid === uid);
           return gi === -1 ? null : s.players[selfIdx].grave.splice(gi, 1)[0];
+        },
+        specialSummonCard: helpers.specialSummonCard,
+        pushToGrave: (s, own, c) => s.players[own].grave.push(c),
+        triggerCoffin: (s, own, evs) => triggerCoffinSellers(s, own, evs, checkVictoryByLP),
+        applyOppBurn: (s, act, amt, evs) => {
+          const opp = s.players[1 - act], b = opp.lp; opp.lp = Math.max(0, b - amt);
+          evs.push({ type: 'LP_CHANGED', player: 1 - act, delta: -amt, before: b, lp: opp.lp, reason: 'EFFECT_DAMAGE' });
+          checkVictoryByLP(s, evs);
         }
       });
   }

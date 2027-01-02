@@ -9,6 +9,7 @@ import { getSelectPositionLegalActions } from './position_pending.js';
 import { getExodiaPendingActions } from './exodia_rules.js';
 import { getCoinPendingActions } from './coin_rules.js';
 import { effectSummonsMonster, getActiveSoulExchangeMonsters, isSummonLockedThisTurn } from './card_mechanics.js';
+import { filterCostDiscardCandidates, filterCostFieldGraveCandidates, getExtraActivationActions, hasHacLongResolutionTarget, isBattleSealBlocking, isMonsterEffectNegated } from './hac_long_rules.js';
 
 export function isPermanentSpellTrap(def) {
   if (!def) return false;
@@ -47,12 +48,13 @@ export function hasLegalResolutionTarget(state, playerIndex, rawEffect, sourceCa
     if (op.op === 'destroy' && op.scope === 'allOppAttackMonsters' && !state.players[1 - playerIndex].monsters.some((m) => m && m.faceUp && m.position === 'ATK')) return false;
     if (op.op === 'search' && !(effect.on === 'flip' && effect.mandatory) && !state.players[playerIndex].deck.some((c) => matchesCardFilter(getCardDef(c.id), op.filter))) return false;
   }
-  return true;
+  return hasHacLongResolutionTarget(state, playerIndex, effect, sourceCard, false);
 }
 
 export function canActivateEffect(state, playerIndex, card, zone, effect, context = {}) {
   const def = getCardDef(card.id);
   if (!def || !effect) return false;
+  if (zone === 'monsters' && isMonsterEffectNegated(card)) return false;
   if (isSummonLockedThisTurn(state, playerIndex) && effectSummonsMonster(effect)) return false;
   if (!checkEffectCondition(state, playerIndex, effect, card, context)) return false;
   if (!canPayCost(state, playerIndex, effect.cost, card)) return false;
@@ -64,6 +66,7 @@ export function canActivateEffect(state, playerIndex, card, zone, effect, contex
 }
 
 export function getChainResponseActions(state, playerIndex, minSpeed = 2, context = {}) {
+  if (isBattleSealBlocking(state, playerIndex, false)) return [];
   const player = state.players[playerIndex];
   const isDamageStep = state.battleStep === 'DAMAGE';
   const trapLocked = isTrapLocked(state);
@@ -114,6 +117,7 @@ export function getChainResponseActions(state, playerIndex, minSpeed = 2, contex
   player.spells.forEach((c, i) => { if (c) scan(c, 'spells', i); });
   player.monsters.forEach((c, i) => { if (c) scan(c, 'monsters', i); });
   player.hand.forEach((c, i) => { if (c) scan(c, 'hand', i); });
+  actions.push(...getExtraActivationActions(state, playerIndex, false, { canActivateFn: canActivateEffect, trapLocked, inMain: false, inBattle: false, isChain: true, minSpeed, context }));
   return actions;
 }
 
@@ -141,12 +145,13 @@ export function collectEventTriggers(state, eventName, context = {}) {
     }
     return found;
   }
-  if (eventName === 'destroyed' && Array.isArray(context.destroyedCards)) {
-    for (const item of context.destroyedCards) {
-      const def = getCardDef(item.cardId);
+  if ((eventName === 'destroyed' && Array.isArray(context.destroyedCards)) || (eventName === 'fieldToGrave' && Array.isArray(context.fieldToGraveCards))) {
+    const list = eventName === 'destroyed' ? context.destroyedCards : context.fieldToGraveCards;
+    for (const item of list) {
+      const def = getCardDef(item.cardId), itemCtx = eventName === 'destroyed' ? { ...context, destroyedItem: item } : context;
       (def?.effects || []).forEach((eff, effectIndex) => {
-        if (eff.on === 'destroyed' && canActivateEffect(state, item.owner, { uid: item.cardUid, id: item.cardId }, 'grave', eff, context)) {
-          found.push({ player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1, effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context });
+        if (eff.on === eventName && canActivateEffect(state, item.owner, { uid: item.cardUid, id: item.cardId }, 'grave', eff, itemCtx)) {
+          found.push({ player: item.owner, cardUid: item.cardUid, cardId: item.cardId, zone: 'grave', slot: -1, effectIndex, mandatory: Boolean(eff.mandatory), speed: getCardBaseSpeed(def, eff), context: itemCtx });
         }
       });
     }
@@ -193,10 +198,7 @@ export function getSpellTrapLegalActions(state, playerIndex) {
       return [...getChainResponseActions(state, playerIndex, p.minSpeed, p.context), { type: 'PASS_CHAIN', player: playerIndex }];
     }
     if (p.type === 'SELECT_COST_DISCARD') {
-      const chosen = new Set(p.selectedUids);
-      const list = state.players[playerIndex].hand
-        .filter((c) => c.uid !== p.activation.cardUid && !chosen.has(c.uid))
-        .map((c) => ({ type: 'SELECT_COST_DISCARD', player: playerIndex, cardUid: c.uid }));
+      const list = filterCostDiscardCandidates(state.players[playerIndex], p).map((c) => ({ type: 'SELECT_COST_DISCARD', player: playerIndex, cardUid: c.uid }));
       return [...list, { type: 'CANCEL_PENDING', player: playerIndex }];
     }
     if (p.type === 'SELECT_COST_TRIBUTE') {
@@ -207,9 +209,7 @@ export function getSpellTrapLegalActions(state, playerIndex) {
       return [...list, { type: 'CANCEL_PENDING', player: playerIndex }];
     }
     if (p.type === 'SELECT_COST_FIELD_GRAVE') {
-      const pl = state.players[playerIndex], chosen = new Set(p.selectedUids);
-      const list = [...pl.monsters, ...pl.spells, pl.field].filter((c) => c && c.uid !== p.excludeUid && !chosen.has(c.uid))
-        .map((c) => ({ type: 'SELECT_COST_FIELD_GRAVE', player: playerIndex, targetUid: c.uid }));
+      const list = filterCostFieldGraveCandidates(state, playerIndex, p, false).map((c) => ({ type: 'SELECT_COST_FIELD_GRAVE', player: playerIndex, targetUid: c.uid }));
       return [...list, { type: 'CANCEL_PENDING', player: playerIndex }];
     }
     if (p.type === 'SELECT_TARGET') {
@@ -283,11 +283,12 @@ export function getSpellTrapLegalActions(state, playerIndex) {
     pl.monsters.forEach((card, slot) => {
       if (!card || !card.faceUp) return;
       (getCardDef(card.id)?.effects || []).forEach((eff, effectIndex) => {
-        if (eff.on === 'ignition' && canActivateEffect(state, playerIndex, card, 'monsters', eff)) {
+        if (eff.on === 'ignition' && eff.zone !== 'grave' && canActivateEffect(state, playerIndex, card, 'monsters', eff)) {
           actions.push({ type: 'ACTIVATE_EFFECT', player: playerIndex, cardUid: card.uid, zone: 'monsters', slot, effectIndex });
         }
       });
     });
+    actions.push(...getExtraActivationActions(state, playerIndex, false, { canActivateFn: canActivateEffect, trapLocked: isTrapLocked(state), inMain: true, inBattle: false, isChain: false, minSpeed: 1 }));
   }
 
   if (isMain || state.phase === 'BP') actions.push(...getChainResponseActions(state, playerIndex, 2, {}));

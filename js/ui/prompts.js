@@ -44,6 +44,10 @@ function actionLabel(action, viewState, viewer) {
     const nm = ex ? safeCardName(ex.id) : tr('Extra', 'Extra');
     return `${tr('Hợp thể Liên kết', 'Contact Fusion')}: ${nm}`;
   }
+  if (action.type === 'ACTIVATE_EFFECT' && action.zone === 'grave') {
+    const gc = viewState?.players?.[viewer]?.grave?.find((c) => c.uid === action.cardUid);
+    return `${tr('Mộ', 'GY')}: ${gc ? safeCardName(gc.id) : tr('Kích hoạt', 'Activate')}`;
+  }
   return action.type === 'CANCEL_PENDING' ? tr('Hủy lựa chọn', 'Cancel Selection') : action.type === 'END_TURN' ? tr('Kết thúc lượt', 'End Turn') : action.type === 'SURRENDER' ? tr('Đầu hàng', 'Surrender') : action.type;
 }
 
@@ -168,13 +172,27 @@ export function renderInteractivePanel(ui, viewState, legalActions, viewer, hand
   let firstDef = null, firstTag = '';
 
   if (showSearch) {
-    addTitle(host, tr('Tìm bài trong Bộ bài — chọn lá bài cần lấy', 'Search Deck — choose a card'));
+    const sm = p.searchMode || 'hand';
+    const sTitle = sm === 'deckSummon' ? tr('Triệu hồi Đặc biệt từ Bộ bài — chọn quái', 'Special Summon from Deck — choose a monster')
+      : sm === 'handOrDeckSummon' ? tr('Triệu hồi Đặc biệt từ tay/Bộ bài — chọn quái', 'Special Summon from Hand/Deck — choose a monster')
+      : sm === 'sendToGrave' ? tr('Chọn lá từ tay/Bộ bài để gửi vào Mộ', 'Choose a card from Hand/Deck to send to GY')
+      : tr('Tìm bài trong Bộ bài — chọn lá bài cần lấy', 'Search Deck — choose a card');
+    const sBtn = sm === 'sendToGrave' ? tr('Gửi vào Mộ', 'Send to GY')
+      : (sm === 'deckSummon' || sm === 'handOrDeckSummon') ? tr('Triệu hồi Đ.Biệt', 'Special Summon')
+      : tr('Lấy lên tay', 'Add to Hand');
+    addTitle(host, sTitle);
     const grid = document.createElement('div'); grid.className = 'picker-grid';
     const searchActs = legalActions.filter((a) => a.type === 'SELECT_SEARCH');
-    for (const { item: act, id: cid, count } of dedupeByCardId(searchActs, (a) => handlers.searchCardMap?.get(a.cardUid) || p?.candidates?.find((c) => c.uid === a.cardUid)?.id || a.cardUid)) {
-      const tag = count > 1 ? `×${count}` : '';
+    const candByUid = new Map((p?.candidates || []).map((c) => [c.uid, c]));
+    for (const { item: act, count } of dedupeByCardId(searchActs, (a) => {
+      const c = candByUid.get(a.cardUid);
+      return `${handlers.searchCardMap?.get(a.cardUid) || c?.id || a.cardUid}:${c?.zone || 'deck'}`;
+    })) {
+      const c = candByUid.get(act.cardUid), cid = handlers.searchCardMap?.get(act.cardUid) || c?.id || act.cardUid;
+      const zTag = c?.zone === 'hand' ? tr('Trên tay', 'Hand') : (sm === 'sendToGrave' || sm === 'handOrDeckSummon' ? tr('Bộ bài', 'Deck') : '');
+      const tag = [zTag, count > 1 ? `×${count}` : ''].filter(Boolean).join(' · ');
       if (!firstDef) { firstDef = getCardDef(cid); firstTag = tag; }
-      grid.appendChild(renderPickerItem(cid, tr('Lấy lên tay', 'Add to Hand'), 'btn btn-gold prompt-btn-sm', act.cardUid, handlers.onSelectCard, () => handlers.onAction(act), tag, updatePreview));
+      grid.appendChild(renderPickerItem(cid, sBtn, 'btn btn-gold prompt-btn-sm', act.cardUid, handlers.onSelectCard, () => handlers.onAction(act), tag, updatePreview));
     }
     host.appendChild(grid);
   }
@@ -232,7 +250,7 @@ export function renderActions(ui, legalActions, handlers, viewState = null, view
   ui.actionButtons.innerHTML = '';
   const p = viewState?.pending;
   const centerHandlesCancel = Boolean(p && !p.waiting && BOARD_PICKER_PENDING_TYPES.has(p.type));
-  const buttons = legalActions.filter((a) => (a.type === 'CANCEL_PENDING' && !centerHandlesCancel) || a.type === 'END_TURN' || a.type === 'CONTACT_FUSION');
+  const buttons = legalActions.filter((a) => (a.type === 'CANCEL_PENDING' && !centerHandlesCancel) || a.type === 'END_TURN' || a.type === 'CONTACT_FUSION' || (a.type === 'ACTIVATE_EFFECT' && a.zone === 'grave'));
   ui.actionButtons.classList.toggle('hidden', buttons.length === 0);
   for (const action of buttons) {
     const cls = action.type === 'CANCEL_PENDING' ? 'btn btn-vermilion quick-act-btn' : 'btn btn-gold quick-act-btn';

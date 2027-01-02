@@ -2,11 +2,12 @@
 
 import { getCardDef } from '../data/cards.js';
 import { matchesNormalizedFilter, normalizeCardEffects, normalizeEffect } from './effect_schema.js';
-import { banishTagCard, findTagFieldCard, getAliveTeamSeats, oppTeamOf, sendTagMonsterToGrave, teamOf, teamSeats } from './tag_state.js';
+import { banishTagCard, findTagFieldCard, getAliveTeamSeats, oppTeamOf, pushTagGrave, sendTagMonsterToGrave, teamOf, teamSeats } from './tag_state.js';
 import { checkTagCondition, isTagTrapLocked, triggerTagCoffinSellers } from './tag_hooks.js';
 import { applyTagDamage, canTagPayCost, getTagEffectiveStats, getTagFusionCandidates, getTagValidTargets, specialSummonTagCard } from './tag_effects.js';
-import { getTagMiracleFusionCandidates, startTagMiracleFusion } from './tag_summon_ext.js';
+import { getTagMiracleFusionCandidates, startTagMiracleFusion, canTagSpecialHandTribute } from './tag_summon_ext.js';
 import { effectSummonsMonster, isSummonLockedThisTurn } from './card_mechanics.js';
+import { hasHacLongResolutionTarget, isMonsterEffectNegated } from './hac_long_rules.js';
 export { startTagMiracleFusion as startTagMiracleFusionPending };
 
 function getTagRitualSources(state, seat, excludeUid = null) {
@@ -79,7 +80,7 @@ export function handleTagRitualTribute(state, action, events) {
     else {
       const hi = pl.hand.findIndex((h) => h.uid === uid);
       if (hi !== -1) {
-        const [mc] = pl.hand.splice(hi, 1); pl.grave.push(mc);
+        const [mc] = pl.hand.splice(hi, 1); pushTagGrave(state, mc.owner ?? action.player, mc);
         events.push({ type: 'CARD_SENT_TO_GRAVE', player: action.player, owner: mc.owner, zone: 'hand', cardUid: mc.uid, cardId: mc.id, reason: 'TRIBUTE' });
         if (getCardDef(mc.id)?.kind === 'monster') triggerTagCoffinSellers(state, mc.owner, events, applyTagDamage);
       }
@@ -104,14 +105,8 @@ export function findTagContactMaterials(board, materials) {
 }
 
 export function getTagContactFusionActions(state, seat) {
-  const pl = state.players[seat], board = state.teams[teamOf(seat)], out = [];
-  for (const ex of pl.extra || []) {
-    const def = getCardDef(ex.id);
-    if (def?.contactFusion && findTagContactMaterials(board, def.materials)) {
-      out.push({ type: 'CONTACT_FUSION', player: seat, fusionUid: ex.uid });
-    }
-  }
-  return out;
+  const pl = state.players[seat], board = state.teams[teamOf(seat)];
+  return (pl.extra || []).filter((ex) => { const d = getCardDef(ex.id); return d?.contactFusion && findTagContactMaterials(board, d.materials); }).map((ex) => ({ type: 'CONTACT_FUSION', player: seat, fusionUid: ex.uid }));
 }
 
 export function handleTagContactFusion(state, action, events) {
@@ -153,6 +148,8 @@ export function getTagSpecialSummonActions(state, seat) {
     } else if (d.summonBanishGrave && hasEmpty) {
       const cands = pl.grave.filter((g) => { const gd = getCardDef(g.id); return gd && (!d.summonBanishGrave.kind || gd.kind === d.summonBanishGrave.kind) && (!d.summonBanishGrave.archetype || gd.archetype === d.summonBanishGrave.archetype); });
       if (cands.length >= (d.summonBanishGrave.count || 1)) out.push({ type: 'SPECIAL_SUMMON_HAND', player: seat, cardUid: c.uid });
+    } else if (d.summonTributeFilter && canTagSpecialHandTribute(state, seat, d)) {
+      out.push({ type: 'SPECIAL_SUMMON_HAND', player: seat, cardUid: c.uid });
     } else if (Number.isFinite(d.summonTributeOpp) && d.summonTributeOpp > 0 && !pl.normalSummonUsed && oppB.monsters.filter(Boolean).length >= d.summonTributeOpp) {
       out.push({ type: 'SPECIAL_SUMMON_HAND', player: seat, cardUid: c.uid });
     }
@@ -181,6 +178,7 @@ export function handleTagSpecialSummonDivine(state, action, events) {
 export function handleTagSpecialHandSummon(state, action, events) {
   const seat = action.player, myT = teamOf(seat), pl = state.players[seat], myB = state.teams[myT];
   const card = pl.hand.find((c) => c.uid === action.cardUid), def = getCardDef(card.id);
+  if (def.summonTributeFilter) { state.pending = { type: 'SELECT_TRIBUTE', player: seat, cardUid: card.uid, mode: 'SPECIAL_HAND', required: 1, tributeFilter: def.summonTributeFilter, selectedUids: [] }; events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return null; }
   if (Number.isFinite(def.summonTributeOpp) && def.summonTributeOpp > 0) {
     state.pending = { type: 'SELECT_OPP_TRIBUTE', player: seat, cardUid: card.uid, required: def.summonTributeOpp, selectedUids: [] };
     events.push({ type: 'PENDING_SET', pending: { ...state.pending } });
@@ -192,7 +190,7 @@ export function handleTagSpecialHandSummon(state, action, events) {
       else {
         const hi = pl.hand.findIndex((x) => x.uid === m.uid);
         if (hi !== -1) {
-          const [mc] = pl.hand.splice(hi, 1); pl.grave.push(mc);
+          const [mc] = pl.hand.splice(hi, 1); pushTagGrave(state, mc.owner ?? seat, mc);
           events.push({ type: 'CARD_SENT_TO_GRAVE', player: seat, owner: mc.owner, zone: 'hand', cardUid: mc.uid, cardId: mc.id, reason: 'TRIBUTE' });
           if (getCardDef(mc.id)?.kind === 'monster') triggerTagCoffinSellers(state, mc.owner, events, applyTagDamage);
         }
@@ -242,12 +240,12 @@ export function hasTagLegalResolutionTarget(state, seat, rawEffect, sourceCard) 
     if (op.op === 'destroy' && op.scope === 'allOppAttackMonsters' && !oppB.monsters.some((m) => m && m.faceUp && m.position === 'ATK')) return false;
     if (op.op === 'search' && !(effect.on === 'flip' && effect.mandatory) && !pl.deck.some((c) => matchesNormalizedFilter(getCardDef(c.id), op.filter))) return false;
   }
-  return true;
+  return hasHacLongResolutionTarget(state, seat, effect, sourceCard, true);
 }
 
 export function canTagActivateEffect(state, seat, card, zone, eff, context = {}) {
   const def = getCardDef(card.id);
-  if (!def || !eff || def.cannotPlayManually) return false;
+  if (!def || !eff || def.cannotPlayManually || (zone === 'monsters' && isMonsterEffectNegated(card))) return false;
   if (def.kind === 'trap' && isTagTrapLocked(state)) return false;
   if (isSummonLockedThisTurn(state, seat) && effectSummonsMonster(eff)) return false;
   if (!checkTagCondition(state, seat, eff, card, context)) return false;
@@ -261,14 +259,14 @@ export function collectTagEventTriggers(state, eventName, context = {}) {
   const found = [];
   const offList = (eventName === 'destroyed' || eventName === 'flip') && Array.isArray(context.offFieldCards) ? context.offFieldCards
     : eventName === 'tributed' && Array.isArray(context.tributedCards) ? context.tributedCards
+    : eventName === 'fieldToGrave' && Array.isArray(context.fieldToGraveCards) ? context.fieldToGraveCards
     : eventName === 'destroyed' && Array.isArray(context.destroyedCards) ? context.destroyedCards : null;
   if (offList) {
     for (const it of offList) {
       if (state.players[it.owner]?.eliminated) continue;
+      const itemCtx = eventName === 'destroyed' ? { ...context, destroyedItem: it } : context;
       normalizeCardEffects(getCardDef(it.cardId)).forEach((eff, idx) => {
-        if (eff.on === eventName && canTagActivateEffect(state, it.owner, { uid: it.cardUid, id: it.cardId }, 'grave', eff, context)) {
-          found.push({ player: it.owner, cardUid: it.cardUid, cardId: it.cardId, zone: 'grave', slot: -1, effectIndex: idx, mandatory: Boolean(eff.mandatory), speed: eff.speed, context });
-        }
+        if (eff.on === eventName && canTagActivateEffect(state, it.owner, { uid: it.cardUid, id: it.cardId }, 'grave', eff, itemCtx)) found.push({ player: it.owner, cardUid: it.cardUid, cardId: it.cardId, zone: 'grave', slot: -1, effectIndex: idx, mandatory: Boolean(eff.mandatory), speed: eff.speed, context: itemCtx });
       });
     }
     return found;

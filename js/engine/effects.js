@@ -11,6 +11,7 @@ import { executeExtendedOp, findAnyCardByUid, isImmuneToSpellTrap } from './effe
 import { isTribeTargetProtected } from './board_hooks.js';
 import { applyOnEquipHooks, executeChangePositionOp, executeSpecialSummonOp, isMonsterRevivable } from './position_pending.js';
 import { startReorderTopDeckPending } from './exodia_rules.js';
+import { canPayHacLongCost, checkHacLongCondition, hasEffectDestructionImmunity, tryBanishDragonLordProtection } from './hac_long_rules.js';
 
 export function getEffectiveStats(state, card) {
   const def = card ? getCardDef(card.id) : null;
@@ -28,7 +29,9 @@ export function getEffectiveStats(state, card) {
 }
 
 export const matchesCardFilter = (cardDef, filter) => matchesNormalizedFilter(cardDef, filter);
-export const checkEffectCondition = (state, playerIndex, effect, sourceCard, context = {}) => checkNormalizedCondition(state, playerIndex, effect, sourceCard, context, getCardDef);
+export const checkEffectCondition = (state, playerIndex, effect, sourceCard, context = {}) =>
+  checkNormalizedCondition(state, playerIndex, effect, sourceCard, context, getCardDef)
+  && checkHacLongCondition(state, playerIndex, effect?.condition, sourceCard, context, false);
 
 export function getValidTargets(state, playerIndex, spec, sourceUid = null, isRevive = false, sourceDef = null) {
   if (!spec) return [];
@@ -66,6 +69,7 @@ export function getValidTargets(state, playerIndex, spec, sourceUid = null, isRe
       pushST(pl.field, 'field');
     } else if (spec.zone === 'grave') {
       for (const g of pl.grave) {
+        if (spec.excludeSelf && g.uid === sourceUid) continue;
         const gDef = getCardDef(g.id);
         if (isRevive && !isMonsterRevivable(g, gDef)) continue;
         if (spec.usedAsFusionMaterial && !g.usedAsFusionMaterial) continue;
@@ -87,11 +91,8 @@ export function canPayCost(state, playerIndex, cost, sourceCard) {
     const elig = [...pl.monsters, ...getActiveSoulExchangeMonsters(state, playerIndex, false)].filter((m) => m && (!cost.excludeSelf || m.uid !== sourceCard?.uid) && (!Number.isFinite(cost.maxAtk) || (m.faceUp && getEffectiveStats(state, m).atk <= cost.maxAtk)));
     if (elig.length < cost.tributeMonsters) return false;
   }
-  if (cost.sendOtherFieldCardToGrave) {
-    const others = [...pl.monsters, ...pl.spells, pl.field].filter((c) => c && c.uid !== sourceCard?.uid);
-    if (others.length < cost.sendOtherFieldCardToGrave) return false;
-  }
-  return true;
+  if (cost.sendOtherFieldCardToGrave && [...pl.monsters, ...pl.spells, pl.field].filter((c) => c && c.uid !== sourceCard?.uid).length < cost.sendOtherFieldCardToGrave) return false;
+  return canPayHacLongCost(state, playerIndex, cost, sourceCard, false);
 }
 
 export function specialSummonCard(state, playerIndex, card, from, position, events) {
@@ -189,12 +190,12 @@ export function executeEffectOp(state, link, op, events) {
         if (spec?.faceDown && loc.card.faceUp) return;
         if (spec?.position && loc.zone === 'monsters' && loc.card.position !== spec.position) return;
         if (spec?.origAtkLessThanSourceAtk && loc.zone === 'monsters') { const sc = findFieldCard(state, link.cardUid)?.card; if (!sc || (getCardDef(loc.card.id)?.atk ?? Infinity) >= getEffectiveStats(state, sc).atk) return; }
-        if (loc.zone === 'monsters' && isImmuneToSpellTrap(loc.card, getCardDef(loc.card.id), srcDef)) return;
-        if (loc.zone === 'monsters' && loc.playerIndex !== selfIdx && getCardDef(loc.card.id)?.immuneToOppEffectDestroy) return;
+        if (loc.zone === 'monsters' && (isImmuneToSpellTrap(loc.card, getCardDef(loc.card.id), srcDef) || hasEffectDestructionImmunity(state, loc.card, loc.playerIndex, selfIdx, false))) return;
+        if (loc.zone === 'monsters' && tryBanishDragonLordProtection(state, loc.playerIndex, loc.card, events, false)) return;
         if (loc.zone !== 'monsters' && isProtectedFromDestruction(state, loc.playerIndex, loc.card, loc.zone)) return;
         if (loc.zone === 'monsters') {
           const dead = sendMonsterToGrave(state, loc.playerIndex, loc.slot, events, 'EFFECT');
-          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner });
+          if (dead) (state.pendingDestroyedCards ||= []).push({ cardUid: dead.uid, cardId: dead.id, owner: dead.owner, reason: 'EFFECT', byOpponent: loc.playerIndex !== selfIdx });
         } else sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'EFFECT');
       });
       return;

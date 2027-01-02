@@ -38,6 +38,8 @@ export function normalizeFilter(filter) {
   if (typeof filter.tribe === 'string') out.tribe = filter.tribe;
   if (Array.isArray(filter.tribes) && filter.tribes.length > 0) out.tribes = [...new Set(filter.tribes.filter((x) => typeof x === 'string'))];
   if (typeof filter.archetype === 'string') out.archetype = filter.archetype;
+  if (typeof filter.series === 'string') out.series = filter.series;
+  if (Number.isFinite(filter.minLevel)) out.minLevel = filter.minLevel;
   if (Number.isFinite(filter.maxLevel)) out.maxLevel = filter.maxLevel;
   if (Number.isFinite(filter.maxAtk)) out.maxAtk = filter.maxAtk;
   return Object.keys(out).length > 0 ? out : null;
@@ -101,7 +103,7 @@ export function matchesNormalizedFilter(cardDef, rawFilter) {
   if (f.excludeIds && f.excludeIds.includes(cardDef.id)) return false;
   if (f.kinds && !f.kinds.includes(cardDef.kind)) return false;
   if (f.subs && !f.subs.some((s) => (cardDef.sub || []).includes(s))) return false;
-  if ((f.element && cardDef.element !== f.element) || (f.tribe && !(cardDef.tribe || []).includes(f.tribe)) || (f.tribes && !f.tribes.some((t) => (cardDef.tribe || []).includes(t))) || (f.archetype && cardDef.archetype !== f.archetype) || (Number.isFinite(f.maxLevel) && (cardDef.level || 99) > f.maxLevel)) return false;
+  if ((f.element && cardDef.element !== f.element) || (f.tribe && !(cardDef.tribe || []).includes(f.tribe)) || (f.tribes && !f.tribes.some((t) => (cardDef.tribe || []).includes(t))) || (f.archetype && cardDef.archetype !== f.archetype) || (f.series && cardDef.series !== f.series) || (Number.isFinite(f.minLevel) && (cardDef.level || 0) < f.minLevel) || (Number.isFinite(f.maxLevel) && (cardDef.level || 99) > f.maxLevel)) return false;
   return true;
 }
 
@@ -149,7 +151,7 @@ export function sumCardModifiers(modifiers) {
 
 export function computeContinuousStatBonus(state, card, def, ctrl, getCardDefFn) {
   let atk = 0, defense = 0, piercing = false;
-  for (const eff of normalizeCardEffects(def)) {
+  if (!card.effectsNegatedUntilEndOfTurn) for (const eff of normalizeCardEffects(def)) {
     if (eff.on !== 'continuous') continue;
     if (eff.condition?.hasOtherMonster && state.players[ctrl].monsters.filter(Boolean).length < 2) continue;
     if (eff.condition?.sameTribeOnField && !hasSameTribePartner(state, ctrl, card, getCardDefFn)) continue;
@@ -200,7 +202,8 @@ export function computeContinuousStatBonus(state, card, def, ctrl, getCardDefFn)
     const auras = [...state.players[p].spells.filter(Boolean), state.players[p].field].filter((c) => c && c.faceUp);
     for (const ac of auras) {
       const acDef = getCardDefFn(ac.id);
-      if ((trapLocked || def.trapImmune) && acDef?.kind === 'trap') continue;
+      if ((trapLocked || (def.trapImmune && !card.effectsNegatedUntilEndOfTurn)) && acDef?.kind === 'trap') continue;
+      if (ac.isMonsterEquip && ac.equipTargetUid === card.uid) { atk += ac.equipAtkBonus || 0; defense += ac.equipDefBonus || 0; continue; }
       if (ac.boundTargetUid === card.uid && Number.isFinite(acDef?.boundAtkDelta)) atk += acDef.boundAtkDelta;
       const isSpell = acDef?.kind === 'spell';
       for (const eff of normalizeCardEffects(acDef)) {

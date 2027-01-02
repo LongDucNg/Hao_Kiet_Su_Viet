@@ -9,6 +9,8 @@ import { isTrapLocked, triggerCoffinSellers } from './board_hooks.js';
 import { applyPositionChoice } from './position_pending.js';
 import { openPostSearchNonPieceDiscardIfNeeded } from './exodia_rules.js';
 import { consumeSoulExchangeUid, tryNegateByBigShieldGardna } from './card_mechanics.js';
+import { isMonsterEffectNegated } from './hac_long_rules.js';
+import { resolveHacLongSearchPending } from './hac_long_ops.js';
 
 export { getSpellTrapLegalActions, isPermanentSpellTrap };
 
@@ -62,10 +64,7 @@ export function offerChainResponse(state, activator, lastSpeed, context, events)
   if (state.winner !== null) return;
   const minSpeed = Math.max(2, lastSpeed);
   for (const [p, passedCount] of [[1 - activator, 0], [activator, 1]]) {
-    if (getChainResponseActions(state, p, minSpeed, context).length > 0) {
-      state.pending = { type: 'CHAIN_RESPONSE', player: p, activator, passedCount, minSpeed, context };
-      events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return;
-    }
+    if (getChainResponseActions(state, p, minSpeed, context).length > 0) { state.pending = { type: 'CHAIN_RESPONSE', player: p, activator, passedCount, minSpeed, context }; events.push({ type: 'PENDING_SET', pending: { ...state.pending } }); return; }
   }
   if (state.chain.length > 0) startChainResolution(state, events);
 }
@@ -142,21 +141,17 @@ function flushPostChainTriggers(state, events) {
   if (state.pendingDestroyedCards?.length > 0) {
     postTriggers.push(...collectEventTriggers(state, 'destroyed', { destroyedCards: state.pendingDestroyedCards.splice(0) }));
   }
-  if (state.pendingTributedCards?.length > 0) {
-    postTriggers.push(...collectEventTriggers(state, 'tributed', { tributedCards: state.pendingTributedCards.splice(0) }));
-  }
-  if (state.pendingFlippedCards?.length > 0) {
-    for (const fc of state.pendingFlippedCards.splice(0)) postTriggers.push(...collectEventTriggers(state, 'flip', { sourceUid: fc.cardUid }));
-  }
+  if (state.pendingTributedCards?.length > 0) postTriggers.push(...collectEventTriggers(state, 'tributed', { tributedCards: state.pendingTributedCards.splice(0) }));
+  if (state.pendingFieldToGraveTriggers?.length > 0) postTriggers.push(...collectEventTriggers(state, 'fieldToGrave', { fieldToGraveCards: state.pendingFieldToGraveTriggers.splice(0) }));
+  if (state.pendingFlippedCards?.length > 0) for (const fc of state.pendingFlippedCards.splice(0)) postTriggers.push(...collectEventTriggers(state, 'flip', { sourceUid: fc.cardUid }));
   if (postTriggers.length > 0 || openEmpty) openCombinedTriggersWindow(state, postTriggers, respActor, respCtx, events, openEmpty);
 }
 
 export function continueChainResolution(state, events) {
   while (state.resolvingChain && state.resolvingIndex >= 0 && !state.pending && state.winner === null) {
-    const link = state.resolvingChain[state.resolvingIndex];
-    const linkDef = getCardDef(link.cardId);
-    const effect = getActivationEffect(linkDef, link.effectIndex);
-    if (link.negated || (linkDef?.kind === 'trap' && isTrapLocked(state)) || (state.resolvingOpIndex === 0 && tryNegateByBigShieldGardna(state, link, events, findFieldCard, false))) {
+    const link = state.resolvingChain[state.resolvingIndex], linkDef = getCardDef(link.cardId), effect = getActivationEffect(linkDef, link.effectIndex);
+    const monNeg = link.zone === 'monsters' && isMonsterEffectNegated(findFieldCard(state, link.cardUid)?.card);
+    if (link.negated || monNeg || (linkDef?.kind === 'trap' && isTrapLocked(state)) || (state.resolvingOpIndex === 0 && tryNegateByBigShieldGardna(state, link, events, findFieldCard, false))) {
       if (!link.negated) events.push({ type: 'CHAIN_LINK_NEGATED', player: link.player, targetLinkNumber: link.linkNumber, cardId: link.cardId });
       state.resolvingIndex -= 1; state.resolvingOpIndex = 0; continue;
     }
@@ -178,7 +173,7 @@ export function continueChainResolution(state, events) {
     const def = getCardDef(link.cardId);
     if ((def?.kind === 'spell' || def?.kind === 'trap') && !isPermanentSpellTrap(def)) {
       const loc = findFieldCard(state, link.cardUid);
-      if (loc && (loc.zone === 'spells' || loc.zone === 'field') && !(loc.card.swordsTurnsLeft > 0)) sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'RESOLVED');
+      if (loc && (loc.zone === 'spells' || loc.zone === 'field') && !(loc.card.swordsTurnsLeft > 0) && !loc.card.equipTargetUid) sendSpellOrFieldToGrave(state, loc.playerIndex, loc.zone, loc.slot, events, 'RESOLVED');
     }
   }
   state.resolvingChain = null; state.resolvingIndex = -1; state.resolvingOpIndex = 0;
@@ -188,12 +183,7 @@ export function continueChainResolution(state, events) {
 
 export function openCombinedTriggersWindow(state, triggers, actorPlayer, responseContext, events, openWhenEmpty = false) {
   if (triggers.length === 0 && !openWhenEmpty) return;
-  const batch = {
-    mandatory: triggers.filter((t) => t.mandatory),
-    optional: triggers.filter((t) => !t.mandatory),
-    actorPlayer, responseContext
-  };
-  resumeTriggerBatch(state, batch, events);
+  resumeTriggerBatch(state, { mandatory: triggers.filter((t) => t.mandatory), optional: triggers.filter((t) => !t.mandatory), actorPlayer, responseContext }, events);
 }
 
 export function openEventWindow(state, eventName, actorPlayer, responseContext, events) {
@@ -208,12 +198,10 @@ export function handleSetSpellTrap(state, action, events) {
   card.faceUp = false; card.setTurn = state.turn;
   if (isField) {
     if (player.field) sendSpellOrFieldToGrave(state, action.player, 'field', 0, events, 'REPLACED');
-    player.field = card;
-    events.push({ type: 'CARD_SET', player: action.player, zone: 'field', slot: 0, cardUid: card.uid, cardId: card.id });
+    player.field = card; events.push({ type: 'CARD_SET', player: action.player, zone: 'field', slot: 0, cardUid: card.uid, cardId: card.id });
   } else {
     const slot = player.spells.findIndex((s) => s === null);
-    player.spells[slot] = card;
-    events.push({ type: 'CARD_SET', player: action.player, zone: 'spells', slot, cardUid: card.uid, cardId: card.id });
+    player.spells[slot] = card; events.push({ type: 'CARD_SET', player: action.player, zone: 'spells', slot, cardUid: card.uid, cardId: card.id });
   }
 }
 
@@ -223,12 +211,19 @@ export function handleChainAction(state, action, events) {
   if (action.type === 'ACTIVATE_EFFECT') {
     const prev = p?.type === 'CHAIN_RESPONSE' ? p : null; state.pending = null;
     const pl = state.players[action.player];
-    const card = action.zone === 'hand' ? pl.hand.find((c) => c.uid === action.cardUid) : findFieldCard(state, action.cardUid)?.card;
+    const card = action.zone === 'hand' ? pl.hand.find((c) => c.uid === action.cardUid) : action.zone === 'grave' ? pl.grave.find((c) => c.uid === action.cardUid) : findFieldCard(state, action.cardUid)?.card;
     const effect = getActivationEffect(getCardDef(card.id), action.effectIndex);
     const activation = { ...action, cardId: card.id, context: prev ? (prev.context || {}) : {} };
-    if (effect?.cost?.discard && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_DISCARD', player: action.player, activation, count: effect.cost.discard, selectedUids: [], previousPending: prev }); return; }
+    if (effect?.cost?.discard && canPayCost(state, action.player, effect.cost, card)) {
+      const dsOp = (effect.do || []).find((o) => o.op === 'specialSummonFromDeck' && o.includeHand);
+      setPending({ type: 'SELECT_COST_DISCARD', player: action.player, activation, count: effect.cost.discard, discardFilter: effect.cost.discardFilter || null, requireRemainingHandMatch: dsOp?.filter || null, deckHasMatch: dsOp ? pl.deck.some((d) => matchesCardFilter(getCardDef(d.id), dsOp.filter)) : true, selectedUids: [], previousPending: prev }); return;
+    }
     if (effect?.cost?.tributeMonsters && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_TRIBUTE', player: action.player, activation, count: effect.cost.tributeMonsters, excludeUid: effect.cost.excludeSelf ? card.uid : null, maxAtk: effect.cost.maxAtk ?? null, selectedUids: [], previousPending: prev }); return; }
-    if (effect?.cost?.sendOtherFieldCardToGrave && canPayCost(state, action.player, effect.cost, card)) { setPending({ type: 'SELECT_COST_FIELD_GRAVE', player: action.player, activation, count: effect.cost.sendOtherFieldCardToGrave, excludeUid: card.uid, selectedUids: [], previousPending: prev }); return; }
+    if ((effect?.cost?.sendOtherFieldCardToGrave || effect?.cost?.sendEquippedToGrave || effect?.cost?.sendSelfEquipToGrave) && canPayCost(state, action.player, effect.cost, card)) {
+      const cnt = effect.cost.sendOtherFieldCardToGrave || effect.cost.sendEquippedToGrave || effect.cost.sendSelfEquipToGrave;
+      const filterMode = effect.cost.sendEquippedToGrave ? 'equippedToSelf' : effect.cost.sendSelfEquipToGrave ? 'anySelfEquip' : 'otherField';
+      setPending({ type: 'SELECT_COST_FIELD_GRAVE', player: action.player, activation, count: cnt, excludeUid: card.uid, sourceUid: card.uid, filterMode, selectedUids: [], previousPending: prev }); return;
+    }
     continueActivationAfterCost(state, activation, [], events);
   } else if (action.type === 'SELECT_COST_DISCARD') {
     const selected = [...p.selectedUids, action.cardUid];
@@ -260,9 +255,14 @@ export function handleChainAction(state, action, events) {
     if (p.batch) resumeTriggerBatch(state, p.batch, events);
     else offerChainResponse(state, p.trigger.player, state.chain.length > 0 ? state.chain[state.chain.length - 1].speed : 1, p.responseContext || {}, events);
   } else if (action.type === 'SELECT_SEARCH') {
-    const discNonPiece = Boolean(p.thenDiscardNonPiece); state.pending = null;
-    completeDeckSearch(state, action.player, action.cardUid, events);
-    if (!discNonPiece || !openPostSearchNonPieceDiscardIfNeeded(state, action.player, events)) continueChainResolution(state, events);
+    const prevP = p, discNonPiece = Boolean(p.thenDiscardNonPiece); state.pending = null;
+    const handled = resolveHacLongSearchPending(state, action.player, action.cardUid, prevP, events, {
+      is2v2: false, selfSide: action.player, specialSummonCard, pushToGrave: (s, own, c) => s.players[own].grave.push(c),
+      triggerCoffin: (s, own, evs) => triggerCoffinSellers(s, own, evs, checkVictoryByLP),
+      applyOppBurn: (s, act, amt, evs) => { const opp = s.players[1 - act], b = opp.lp; opp.lp = Math.max(0, b - amt); evs.push({ type: 'LP_CHANGED', player: 1 - act, delta: -amt, before: b, lp: opp.lp, reason: 'EFFECT_DAMAGE' }); checkVictoryByLP(s, evs); }
+    });
+    if (!handled) completeDeckSearch(state, action.player, action.cardUid, events);
+    if (!state.pending && (!discNonPiece || !openPostSearchNonPieceDiscardIfNeeded(state, action.player, events))) continueChainResolution(state, events);
   } else if (action.type === 'SELECT_EFFECT_DISCARD') {
     const pl = state.players[action.player], [card] = pl.hand.splice(pl.hand.findIndex((c) => c.uid === action.cardUid), 1);
     pl.grave.push(card); events.push({ type: 'CARD_DISCARDED', player: action.player, cardUid: card.uid, cardId: card.id, reason: 'EFFECT' });

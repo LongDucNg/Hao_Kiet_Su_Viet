@@ -1,8 +1,9 @@
 // Từ điển nhãn tiếng Việt và bộ định dạng nhật ký sự kiện — Hào Kiệt Sử Việt
 
-import { PHASE_LABELS } from '../data/cards.js';
+import { PHASE_LABELS, getCardDef } from '../data/cards.js';
 import { maskEventsForPlayer } from '../engine/state.js';
 import { getBattleStepLabel, getCardName, getLocale, getPhaseLabel, getReasonLabel, tr } from '../i18n.js';
+import { renderSoloHistoryDock } from './tag_history.js';
 
 export { PHASE_LABELS };
 
@@ -118,6 +119,8 @@ export function formatEvent(ev) {
       return ev.targetUid === null
         ? tr(`${who} dùng "${safeCardName(ev.attackerId)}" tấn công trực tiếp kỳ thủ đối phương!`, `${who} attacks directly with "${safeCardName(ev.attackerId)}"!`)
         : tr(`${who} dùng "${safeCardName(ev.attackerId)}" tấn công quái đối thủ!`, `${who} attacks an opposing monster with "${safeCardName(ev.attackerId)}"!`);
+    case 'ATTACK_NEGATED':
+      return tr(`${who} vô hiệu hóa đòn tấn công bằng "${safeCardName(ev.cardId)}"!`, `${who} negates the attack with "${safeCardName(ev.cardId)}"!`);
     case 'ATTACK_CANCELLED':
       return tr(`Đòn tấn công của ${who} bị hủy (${reason}).`, `${who}'s attack was cancelled (${reason}).`);
     case 'MONSTER_FLIPPED':
@@ -236,14 +239,21 @@ function formatPendingEvent(p) {
   return tr(`Chờ ${who} ${map[p.type]?.[0] || 'lựa chọn hành động'}.`, `Waiting for ${who} to ${map[p.type]?.[1] || 'choose an action'}.`);
 }
 
-export function renderLog(ui, eventHistory, viewer) {
+export function renderLog(ui, eventHistory, viewer, viewState = null, handlers = null) {
+  if (ui.soloHistoryDock) {
+    renderSoloHistoryDock(ui.soloHistoryDock, eventHistory, viewState, viewer, {
+      onInspectCard: (cid) => { const d = getCardDef(cid); if (d) handlers?.onInspectDef?.(d); }
+    });
+  }
   const visibleEvents = maskEventsForPlayer(eventHistory, viewer);
-  ui.logCount.textContent = tr(`${visibleEvents.length} mục`, `${visibleEvents.length} entries`);
+  if (ui.logCount) ui.logCount.textContent = tr(`${visibleEvents.length} mục`, `${visibleEvents.length} entries`);
+  if (!ui.eventLog || ui.logDrawer?.classList?.contains?.('hidden')) return;
   ui.eventLog.innerHTML = '';
-  for (let i = visibleEvents.length - 1; i >= 0; i--) {
+  const tail = visibleEvents.slice(-80);
+  for (let i = tail.length - 1; i >= 0; i--) {
     const li = document.createElement('li');
-    li.textContent = formatEvent(visibleEvents[i]);
-    if (i === visibleEvents.length - 1) li.className = 'anim-log-in';
+    li.textContent = formatEvent(tail[i]);
+    if (i === tail.length - 1) li.className = 'anim-log-in';
     ui.eventLog.appendChild(li);
   }
 }

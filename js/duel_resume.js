@@ -24,7 +24,7 @@ export function saveActiveDuel(payload, store = null) {
       version: 2, savedAt: Date.now(), resumeOnBoot: payload.resumeOnBoot !== false,
       duelMode: payload.duelMode || 'ai', opponentId: payload.opponentId || null,
       matchState: payload.matchState || null, gameState: payload.gameState,
-      eventHistory: Array.isArray(payload.eventHistory) ? payload.eventHistory.slice(-60) : [],
+      eventHistory: Array.isArray(payload.eventHistory) ? payload.eventHistory.slice(-120) : [],
       seedCounter: Number(payload.seedCounter) || 2026, currentLineKey: payload.currentLineKey || 'intro',
       aiSideSwappedForGame: Number(payload.aiSideSwappedForGame) || 0,
       turnClock: payload.turnClock || null

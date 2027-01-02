@@ -82,14 +82,14 @@ export function registerStage7Tests(test, assert) {
     assert.equal(migrated.stats.byDifficulty.medium.wins, 2, 'Tự động ánh xạ dữ liệu cũ sang byDifficulty.medium');
     assert.equal(migrated.stats.byDifficulty.challenge.wins, 0, 'Khởi tạo sẵn key challenge = 0 cho hồ sơ cũ');
 
-    // Mở nhiều gói thưởng để kiểm tra: mở đủ toàn bộ 208 lá trước, sau đó lấp đủ 3 bản/lá (208 x 3 = 624)
+    // Mở nhiều gói thưởng để kiểm tra: mở đủ toàn bộ 228 lá trước, sau đó lấp đủ 3 bản/lá (228 x 3 = 684)
     let cur = reloaded;
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 145; i++) {
       cur = unlockRewardCards(cur, 5, 5000 + i).profile;
     }
     const maxSummary = getUnlockedSummary(cur);
-    assert.equal(maxSummary.uniqueUnlocked, CARDS.length, 'Mở đủ toàn bộ 208 lá bài');
-    assert.equal(maxSummary.totalCopies, CARDS.length * DECK_LIMITS.maxCopies, 'Đạt đúng trần 208 x 3 = 624 bản');
+    assert.equal(maxSummary.uniqueUnlocked, CARDS.length, 'Mở đủ toàn bộ 228 lá bài');
+    assert.equal(maxSummary.totalCopies, CARDS.length * DECK_LIMITS.maxCopies, 'Đạt đúng trần 228 x 3 = 684 bản');
     assert.equal(cur.ownedCounts.bach_long_giang, 3, 'Kho thưởng bao gồm các archetype mới (Bạch Long Giang)');
     assert.equal(cur.ownedCounts.so_sinh_tu_d, 3, 'Kho thưởng bao gồm Âm Ty Địa Phủ');
     for (const card of CARDS) {

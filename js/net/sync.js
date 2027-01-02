@@ -11,7 +11,7 @@ import {
   normalizeRoomCode, validateJoinRoom
 } from './room.js';
 
-const MAX_RECENT_EVENTS = 60;
+const MAX_RECENT_EVENTS = 160;
 const packJson = (obj) => JSON.stringify(obj);
 const unpackJson = (raw) => (typeof raw?.json === 'string' ? JSON.parse(raw.json) : raw);
 

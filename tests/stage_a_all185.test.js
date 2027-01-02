@@ -19,7 +19,8 @@ const KNOWN_OPS = new Set([
   'stealGraveMonster', 'reviveSelfFromGrave', 'oppRandomDiscard', 'summonAsTrapMonster',
   'specialSummonExactFromGrave', 'damageDestroyedOrigAtk', 'takeControl',
   'reduceHandLevels', 'soulExchange', 'ringOfDestruction', 'swordsOfRevealingLight',
-  'damageAttackerAtk', 'protectBattleWhileSourceFaceUp', 'returnTargetsToHand', 'graveArchetypeCountStat'
+  'damageAttackerAtk', 'protectBattleWhileSourceFaceUp', 'returnTargetsToHand', 'graveArchetypeCountStat',
+  'specialSummonFromDeck', 'sendHandOrDeckToGrave', 'equipMonsterSelf', 'returnGraveToDeckAndRecoverSelf', 'negateMonsterEffects'
 ]);
 
 const pad12 = () => Array(12).fill('ky_binh_dai_viet');
@@ -46,12 +47,12 @@ const passTag = (st) => {
 };
 
 export function registerStageAAll185Tests(test, assert) {
-  test('GĐ A #4: Rà quét lược đồ toàn bộ 208/208 lá — 100% op hợp lệ, không còn lỗi tên op hay điều kiện chết', () => {
-    assert.equal(CARDS.length, 208, 'Đủ 208 lá bài');
+  test('GĐ A #4: Rà quét lược đồ toàn bộ 228/228 lá — 100% op hợp lệ, không còn lỗi tên op hay điều kiện chết', () => {
+    assert.equal(CARDS.length, 228, 'Đủ 228 lá bài');
     let effectCardCount = 0;
     for (const c of CARDS) {
       const effs = normalizeCardEffects(c);
-      if (effs.length > 0 || c.piercing || c.trapLock || c.protectTribeTarget || c.coffinBurn || c.destinyLetter || c.battleDestroyImmuneOpt || c.immuneToOppEffectDestroy || c.directAttackRule || c.exodiaPiece || c.doubleTributeElement || c.bigShieldGardna || c.battleDestroyImmune || c.immuneToTraps || c.attackAllOppMonsters) {
+      if (effs.length > 0 || c.piercing || c.trapLock || c.protectTribeTarget || c.coffinBurn || c.destinyLetter || c.battleDestroyImmuneOpt || c.immuneToOppEffectDestroy || c.directAttackRule || c.exodiaPiece || c.doubleTributeElement || c.bigShieldGardna || c.battleDestroyImmune || c.immuneToTraps || c.attackAllOppMonsters || c.noTributeIfFaceUpId || c.sealOppDuringBattle) {
         effectCardCount += 1;
       }
       for (const eff of effs) {
@@ -176,9 +177,9 @@ export function registerStageAAll185Tests(test, assert) {
   });
 
   test('GĐ A #7: Kiểm chứng từng lá bài có hiệu ứng kích hoạt được thực thi không lỗi trong Engine 1vs1', () => {
-    // Quét tất cả 22 quái Ignition & Quick trên sân 1vs1 để chắc chắn 100% nhận diện đúng legal action & disabled reason
-    const ignQuick = CARDS.filter((c) => c.kind === 'monster' && normalizeCardEffects(c).some((e) => e.on === 'ignition' || e.on === 'quick'));
-    assert.equal(ignQuick.length, 22, 'Phải có đúng 22 quái Ignition/Quick (17 Ignition + 5 Quick)');
+    // Quét tất cả 25 quái Ignition & Quick trên sân 1vs1 để chắc chắn 100% nhận diện đúng legal action & disabled reason
+    const ignQuick = CARDS.filter((c) => c.kind === 'monster' && normalizeCardEffects(c).some((e) => (e.on === 'ignition' && e.zone !== 'grave') || e.on === 'quick'));
+    assert.equal(ignQuick.length, 25, 'Phải có đúng 25 quái Ignition/Quick trên sân');
     for (const def of ignQuick) {
       const st = createGame({
         seed: 77, skipShuffle: true, initialHandSize: 2,
@@ -187,9 +188,13 @@ export function registerStageAAll185Tests(test, assert) {
       const mon = Object.assign(createCardInstance(def.id, 0, 'test_m'), { faceUp: true, position: 'ATK', summonTurn: 0, properlySummoned: true });
       st.players[0].monsters[0] = mon;
       st.players[0].monsters[1] = Object.assign(createCardInstance('xa_co_than_no', 0, 'ally1'), { faceUp: true, position: 'ATK', summonTurn: 0 });
-      st.players[0].monsters[2] = Object.assign(createCardInstance('phan_dinh_phung', 0, 'ally2'), { faceUp: true, position: 'ATK', summonTurn: 0 });
-      st.players[0].grave.push(createCardInstance('tu_thach_giap', 0, 'g1'), createCardInstance('tu_thach_at', 0, 'g2'), createCardInstance('tu_thach_binh', 0, 'g3'));
-      st.players[0].deck.unshift(createCardInstance('hanh_quan_than_toc', 0, 'dk_q'));
+      st.players[0].monsters[2] = Object.assign(createCardInstance(def.id === 'hac_thiet_long' ? 'hac_long_da_trach' : 'phan_dinh_phung', 0, 'ally2'), { faceUp: true, position: 'ATK', summonTurn: 0 });
+      if (def.id === 'thiet_si_hac_long') {
+        const eq = Object.assign(createCardInstance('long_trao', 0, 'eq_ts'), { faceUp: true, equipTargetUid: 'test_m' });
+        st.players[0].spells[0] = eq; mon.equips.push('eq_ts');
+      }
+      st.players[0].grave.push(createCardInstance('tu_thach_giap', 0, 'g1'), createCardInstance('tu_thach_at', 0, 'g2'), createCardInstance('tu_thach_binh', 0, 'g3'), createCardInstance('hac_long_da_trach', 0, 'g_hl'));
+      st.players[0].deck.unshift(createCardInstance('hanh_quan_than_toc', 0, 'dk_q'), createCardInstance('hac_long_da_trach', 0, 'dk_hl'));
       st.players[1].monsters[0] = Object.assign(createCardInstance('ky_binh_dai_viet', 1, 'em_up'), { faceUp: true, position: 'ATK', summonTurn: 0 });
       st.players[1].monsters[1] = Object.assign(createCardInstance('ky_binh_dai_viet', 1, 'em_dn'), { faceUp: false, position: 'DEF', setTurn: 0 });
       st.players[1].spells[0] = Object.assign(createCardInstance('rung_lam_son', 1, 'es_up'), { faceUp: true });

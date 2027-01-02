@@ -2,9 +2,59 @@
 
 import { getCardDef } from '../data/cards.js';
 import { getCardDisplay, getCardName, getCardTypeLabelL, tr } from '../i18n.js';
-import { TAG_SEAT_LABELS, teamOf } from '../engine/tag_state.js';
+import { TAG_SEAT_LABELS, partnerOf, teamOf, teamSeats } from '../engine/tag_state.js';
 import { attachCardArt, escapeHtml, getCardFrameClass, renderMiniCardHtml } from './cardview.js';
 import { createStarOrbsHtml, formatCardTribeBracket } from './card_frame.js';
+import { renderZoneModal } from './menu.js';
+
+export function collectTeamGraveCards(viewState, teamIdx) {
+  const out = [];
+  for (const seat of teamSeats(teamIdx)) {
+    const grave = viewState?.players?.[seat]?.grave || [];
+    for (let i = 0; i < grave.length; i++) {
+      const c = grave[i];
+      if (!c) continue;
+      out.push({ ...c, _seat: seat, _seatTag: TAG_SEAT_LABELS[seat] || '', _order: Number.isFinite(c.graveSeq) ? c.graveSeq : (i + 1) * 4 + seat });
+    }
+  }
+  return out.sort((a, b) => b._order - a._order);
+}
+
+export function buildTagGraveTabs(viewState, viewerSeat = 0) {
+  const myT = teamOf(viewerSeat), oppT = 1 - myT, mateSeat = partnerOf(viewerSeat);
+  const oppSeats = teamSeats(oppT);
+  const seatCards = (s) => (viewState?.players?.[s]?.grave || []).slice().reverse().map((c) => ({ ...c, _seat: s, _seatTag: TAG_SEAT_LABELS[s] || '' }));
+  const allyAll = collectTeamGraveCards(viewState, myT), oppAll = collectTeamGraveCards(viewState, oppT);
+  return [
+    { id: 'ally', label: tr('Mộ Phe ta', 'Ally GY'), count: allyAll.length, tone: 'ally', cards: allyAll },
+    { id: `s:${viewerSeat}`, label: TAG_SEAT_LABELS[viewerSeat], count: (viewState?.players?.[viewerSeat]?.grave || []).length, tone: 'ally', cards: seatCards(viewerSeat) },
+    { id: `s:${mateSeat}`, label: TAG_SEAT_LABELS[mateSeat], count: (viewState?.players?.[mateSeat]?.grave || []).length, tone: 'ally', cards: seatCards(mateSeat) },
+    { id: 'opp', label: tr('Mộ Đối thủ', 'Opp GY'), count: oppAll.length, tone: 'opp', cards: oppAll },
+    { id: `s:${oppSeats[0]}`, label: TAG_SEAT_LABELS[oppSeats[0]], count: (viewState?.players?.[oppSeats[0]]?.grave || []).length, tone: 'opp', cards: seatCards(oppSeats[0]) },
+    { id: `s:${oppSeats[1]}`, label: TAG_SEAT_LABELS[oppSeats[1]], count: (viewState?.players?.[oppSeats[1]]?.grave || []).length, tone: 'opp', cards: seatCards(oppSeats[1]) }
+  ];
+}
+
+export function buildSoloGraveTabs(viewState, viewer = 0) {
+  const selfG = (viewState?.players?.[viewer]?.grave || []).slice().reverse();
+  const oppG = (viewState?.players?.[1 - viewer]?.grave || []).slice().reverse();
+  return [
+    { id: 'grave', label: tr('Mộ của bạn', 'Your GY'), count: selfG.length, tone: 'ally', cards: selfG },
+    { id: 'oppGrave', label: tr('Mộ đối thủ', 'Opponent GY'), count: oppG.length, tone: 'opp', cards: oppG }
+  ];
+}
+
+export function openGraveInspectorModal(modalEl, { viewState, viewer = 0, is2v2 = false, initialTab = null, activeCardUid = null, onInspect = null, onTabChange = null, onClose = null } = {}) {
+  if (!modalEl || !viewState) return false;
+  const tabs = is2v2 ? buildTagGraveTabs(viewState, viewer) : buildSoloGraveTabs(viewState, viewer);
+  const activeTabId = (initialTab && tabs.some((t) => t.id === initialTab)) ? initialTab : tabs[0]?.id;
+  const allCards = tabs.flatMap((t) => t.cards || []);
+  renderZoneModal(modalEl, tr('Mộ bài', 'Graveyard'), [], {
+    tabs, activeTabId, activeCardUid, onTabChange, onClose,
+    onInspect: (uid) => { const c = allCards.find((x) => x.uid === uid); onInspect?.(uid, c && !c.hidden ? c.id : null); }
+  });
+  return true;
+}
 
 export function collectGraveTargetGroups(viewState, legalActions, viewer = 0, { is2v2 = false } = {}) {
   const targetActs = (legalActions || []).filter((a) => a.type === 'SELECT_TARGET');

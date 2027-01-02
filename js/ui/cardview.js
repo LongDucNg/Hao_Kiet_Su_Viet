@@ -106,6 +106,10 @@ function getHeroMotifMarkup(cardDef, ray) {
     if (subs.includes('continuous')) return '<path d="M68 102 V66 H80 V76 H90 V66 H110 V76 H120 V66 H132 V102 Z M92 102 V84 H108 V102" fill="rgba(255,246,222,0.18)" stroke="#fff6de" stroke-width="2.4" stroke-linejoin="round"/>';
     return '<path d="M70 104 L78 52 L86 104 M92 104 L100 42 L108 104 M114 104 L122 52 L130 104 M62 104 H138" fill="none" stroke="#fff6de" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
   }
+  if (cardDef?.series === 'hac_long' && cardDef?.kind === 'monster') {
+    const isFus = subs.includes('fusion');
+    return `<path d="M58 98 C66 64 82 44 100 34 C118 44 134 64 142 98 C126 84 114 82 100 94 C86 82 74 84 58 98 Z" fill="rgba(22,4,8,0.68)" stroke="${isFus ? '#ffd54f' : '#ff6b4a'}" stroke-width="2.4"/><path d="M76 62 L92 74 L78 86 M124 62 L108 74 L122 86" fill="none" stroke="#ff944d" stroke-width="2.4" stroke-linecap="round"/><circle cx="92" cy="64" r="3.4" fill="#ff3b30"/><circle cx="108" cy="64" r="3.4" fill="#ff3b30"/><path d="M88 94 Q100 112 112 94" fill="none" stroke="#ffd080" stroke-width="2.2"/>`;
+  }
   if (cardDef?.divine || tribes.includes('than_minh')) {
     return '<path d="M70 98 C78 72 90 66 100 40 C110 66 122 72 130 98 Q100 84 70 98 Z" fill="rgba(255,245,190,0.34)" stroke="#fff8c8" stroke-width="2.5"/><path d="M60 76 Q80 54 100 64 Q120 54 140 76" fill="none" stroke="#f5d887" stroke-width="2.4"/><circle cx="100" cy="68" r="9" fill="#fff8c8" stroke="#8a2c00" stroke-width="1.8"/>';
   }
@@ -216,6 +220,7 @@ export function renderPhysicalPile(el, { count = 0, label, kind = 'selfDeck', to
   if (!el) return;
   const isGrave = kind === 'selfGrave' || kind === 'oppGrave';
   const isExtra = kind === 'selfExtra' || kind === 'oppExtra';
+  el.classList?.toggle?.('is-inspectable', Boolean(onClick && (isGrave || isExtra)));
   const isOpp = kind.startsWith('opp');
   const tag = onClick ? 'button' : 'div';
   const typeAttr = onClick ? ' type="button"' : '';

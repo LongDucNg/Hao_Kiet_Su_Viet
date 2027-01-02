@@ -10,7 +10,7 @@
   position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: #120405;
   background-image:
     radial-gradient(ellipse at 50% 42%, rgba(22, 6, 6, 0.22) 0%, rgba(16, 4, 5, 0.64) 68%, rgba(10, 2, 4, 0.92) 100%),
-    url("../assets/menu_bg_battlefield.jpg?v=69");
+    url("../assets/menu_bg_battlefield.jpg?v=73");
   background-position: center; background-size: cover; background-repeat: no-repeat;
   contain: strict; transform: translateZ(0);
 }

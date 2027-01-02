@@ -1,0 +1,153 @@
+/* Lịch sử bài 2vs2 Imperial Art tối ưu 60fps + Tab Mộ bài hai bên + Thanh cuộn Hoàng Triều mảnh mượt */
+
+.tag-history-panel {
+  flex: 1 1 0; min-height: 92px; width: 100%; display: flex; flex-direction: column; gap: 0.28rem;
+  padding: 0.42rem 0.46rem 0.36rem; border-radius: 12px; overflow: hidden;
+  border: 1px solid rgba(232, 194, 114, 0.38);
+  background: linear-gradient(180deg, rgba(32, 9, 11, 0.94), rgba(14, 4, 6, 0.98));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 234, 174, 0.14);
+  contain: layout style paint;
+}
+.tag-hist-head {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 0.32rem;
+  padding: 0 0.08rem 0.26rem; border-bottom: 1px solid rgba(207, 161, 68, 0.26);
+}
+.tag-hist-title {
+  display: inline-flex; align-items: center; gap: 0.28rem; min-width: 0;
+  font-family: var(--font-serif); font-size: 0.74rem; font-weight: 800; color: var(--gold-bright); letter-spacing: 0.02em;
+}
+.tag-hist-ico { width: 13px; height: 13px; flex: 0 0 auto; color: #f5d887; opacity: 0.92; }
+.tag-hist-count {
+  min-width: 20px; padding: 0.05rem 0.36rem; border-radius: 999px; text-align: center;
+  font-size: 0.62rem; font-weight: 900; color: #fae29f;
+  background: rgba(207, 161, 68, 0.18); border: 1px solid rgba(245, 216, 135, 0.42);
+}
+
+.tag-hist-list {
+  list-style: none; margin: 0; padding: 0.06rem 0.22rem 0.06rem 0;
+  flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 0.22rem;
+  contain: layout style paint;
+  scrollbar-width: thin; scrollbar-color: rgba(207, 161, 68, 0.46) transparent;
+}
+.tag-hist-empty {
+  padding: 0.7rem 0.3rem; font-size: 0.69rem; font-style: italic; color: var(--text-muted); text-align: center;
+}
+
+.tag-hist-turn {
+  display: flex; align-items: center; gap: 0.34rem; margin: 0.16rem 0 0.06rem;
+  font-size: 0.57rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: #e2c27e;
+  content-visibility: auto; contain-intrinsic-size: auto 20px;
+}
+.tag-hist-turn i { flex: 1 1 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(207, 161, 68, 0.38), transparent); }
+.tag-hist-turn span {
+  flex: 0 0 auto; padding: 0.04rem 0.44rem; border-radius: 999px;
+  background: rgba(207, 161, 68, 0.12); border: 1px solid rgba(207, 161, 68, 0.3);
+}
+
+.tag-hist-item {
+  position: relative; flex: 0 0 auto; border-radius: 7px; overflow: hidden;
+  background: linear-gradient(90deg, rgba(32, 10, 12, 0.88), rgba(16, 5, 7, 0.84));
+  border: 1px solid rgba(232, 194, 114, 0.14);
+  content-visibility: auto; contain-intrinsic-size: auto 28px; contain: layout style;
+}
+.tag-hist-item::before {
+  content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2.5px; border-radius: 0 2px 2px 0;
+  background: rgba(207, 161, 68, 0.62); pointer-events: none;
+}
+.tag-hist-item.is-ally { background: linear-gradient(90deg, rgba(16, 36, 62, 0.42), rgba(15, 6, 8, 0.86)); border-color: rgba(110, 184, 255, 0.22); }
+.tag-hist-item.is-ally::before { background: #6ab8ff; }
+.tag-hist-item.is-opp { background: linear-gradient(90deg, rgba(64, 16, 16, 0.44), rgba(15, 6, 8, 0.86)); border-color: rgba(240, 101, 88, 0.22); }
+.tag-hist-item.is-opp::before { background: #f06558; }
+
+.tag-hist-btn, .tag-hist-static {
+  width: 100%; display: flex; align-items: flex-start; gap: 0.3rem;
+  padding: 0.26rem 0.34rem 0.26rem 0.44rem; text-align: left; font: inherit;
+  color: #f6e8cf; background: transparent; border: 0;
+}
+.tag-hist-btn { cursor: pointer; transition: background-color 0.12s ease; }
+.tag-hist-btn:hover { background: rgba(245, 216, 135, 0.12); }
+.tag-hist-btn:focus-visible { outline: 1.5px solid var(--gold-bright); outline-offset: -2px; border-radius: 6px; }
+
+.tag-hist-seat {
+  flex: 0 0 auto; min-width: 22px; text-align: center; padding: 0.05rem 0.24rem; border-radius: 4px;
+  font-size: 0.55rem; font-weight: 900; line-height: 1.25; margin-top: 1px;
+  background: rgba(128, 28, 22, 0.92); color: #fae29f; border: 1px solid rgba(245, 198, 118, 0.46);
+}
+.tag-hist-item.is-ally .tag-hist-seat { background: rgba(22, 72, 138, 0.92); border-color: rgba(124, 198, 255, 0.65); color: #e8f5ff; }
+.tag-hist-body { flex: 1 1 0; min-width: 0; font-size: 0.67rem; line-height: 1.3; word-break: break-word; }
+.tag-hist-verb { color: #c7b18c; font-weight: 600; }
+.tag-hist-name { color: #fff0c4; font-weight: 800; }
+.tag-hist-peek { flex: 0 0 auto; font-size: 0.78rem; line-height: 1.15; color: rgba(245, 216, 135, 0.45); font-weight: 700; }
+.tag-hist-btn:hover .tag-hist-peek { color: #fae29f; }
+
+.tag-hist-item.kind-dmg .tag-hist-name { color: #ff8e7c; }
+.tag-hist-item.kind-heal .tag-hist-name { color: #7ef5c4; }
+.tag-hist-item.kind-negate .tag-hist-name { color: #8ad8ff; }
+.tag-hist-item.kind-destroy .tag-hist-verb { color: #f0958a; }
+.tag-hist-item.kind-activate .tag-hist-verb { color: #e3c278; }
+
+/* Thanh cuộn mảnh Hoàng Triều dùng chung cho Lịch sử bài, Nhật ký 1vs1, Mộ bài & Trò chuyện */
+.tag-hist-list::-webkit-scrollbar,
+#event-log::-webkit-scrollbar,
+.zone-card-grid::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar { width: 5px; height: 5px; }
+.tag-hist-list::-webkit-scrollbar-track,
+#event-log::-webkit-scrollbar-track,
+.zone-card-grid::-webkit-scrollbar-track,
+.chat-list::-webkit-scrollbar-track { background: rgba(14, 4, 6, 0.35); border-radius: 999px; }
+.tag-hist-list::-webkit-scrollbar-thumb,
+#event-log::-webkit-scrollbar-thumb,
+.zone-card-grid::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(232, 194, 114, 0.56), rgba(164, 118, 42, 0.52));
+  border-radius: 999px;
+}
+.tag-hist-list::-webkit-scrollbar-thumb:hover,
+#event-log::-webkit-scrollbar-thumb:hover,
+.zone-card-grid::-webkit-scrollbar-thumb:hover { background: rgba(245, 216, 135, 0.82); }
+#event-log { scrollbar-width: thin; scrollbar-color: rgba(207, 161, 68, 0.46) transparent; contain: layout style; overscroll-behavior: contain; }
+
+/* Thanh Tab chuyển Mộ bài hai bên (1vs1 & 2vs2) + nhãn ghế trên thẻ Mộ */
+.zone-modal-tabs {
+  display: flex; flex-wrap: wrap; gap: 0.34rem; padding-bottom: 0.14rem;
+  border-bottom: 1px solid rgba(207, 161, 68, 0.24);
+}
+.zone-tab-btn {
+  appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.32rem;
+  padding: 0.28rem 0.56rem; border-radius: 999px; font-family: var(--font-serif); font-size: 0.74rem; font-weight: 800;
+  color: #e6d4b5; background: rgba(20, 6, 8, 0.78); border: 1px solid rgba(207, 161, 68, 0.34);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.zone-tab-btn:hover { background: rgba(207, 161, 68, 0.16); border-color: rgba(245, 216, 135, 0.65); color: #fff6dc; }
+.zone-tab-btn.is-ally.active { background: rgba(22, 72, 138, 0.88); border-color: #7cc6ff; color: #eef7ff; }
+.zone-tab-btn.is-opp.active { background: rgba(132, 24, 22, 0.9); border-color: #ff9c8a; color: #fff2ec; }
+.zone-tab-btn.active:not(.is-ally):not(.is-opp) { background: rgba(176, 128, 42, 0.35); border-color: var(--gold-bright); color: #fff6dc; }
+.zone-tab-cnt {
+  padding: 0.02rem 0.34rem; border-radius: 999px; font-size: 0.66rem; font-weight: 900;
+  background: rgba(10, 3, 4, 0.52); color: #fae29f;
+}
+.zone-card-tile { position: relative; }
+.zone-card-seat {
+  position: absolute; top: 3px; left: 3px; z-index: 5; pointer-events: none;
+  padding: 0.04rem 0.28rem; border-radius: 4px; font-size: 0.58rem; font-weight: 900; line-height: 1.2;
+  color: #fae29f; background: rgba(16, 5, 7, 0.92); border: 1px solid rgba(245, 216, 135, 0.72);
+}
+
+/* Cột tiện ích + Lịch sử bài dùng chung cho mọi trận 1vs1 (AI / PvP / Online) */
+.solo-right-hud {
+  align-items: stretch; justify-content: flex-start; gap: 0.42rem; padding: 0.08rem 0; min-width: 0;
+}
+.solo-history-dock {
+  flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column;
+}
+.solo-match-chip {
+  display: block; width: 100%; max-width: none; padding: 0.24rem 0.42rem; border-radius: 7px;
+  background: rgba(10, 3, 4, 0.58); border: 1px solid rgba(207, 161, 68, 0.28);
+  font-size: 0.63rem; font-weight: 800; color: #ead4a8; text-align: center; line-height: 1.28;
+}
+.solo-match-chip:empty { display: none; }
+@media (max-width: 1080px) {
+  .duel-immersive:not(.is-mobile-stage) .solo-right-hud { flex-direction: column; max-width: 520px; width: 100%; margin: 0 auto; }
+  .duel-immersive:not(.is-mobile-stage) .solo-history-dock { max-height: 220px; }
+}

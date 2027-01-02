@@ -210,19 +210,18 @@ export async function joinTagRoom(db, { roomId, uid = null, playerName = 'Khách
 
 const roomEventBatches = new Map();
 
-export async function publishTagViews(db, roomId, fullState, recentEvents = [], seatsMap = null, seq = 1) {
-  const code = normalizeTagRoomCode(roomId);
+export async function publishTagViews(db, roomId, fullState, recentEvents = [], seatsMap = null, seq = 1, matchRound = 1) {
+  const code = normalizeTagRoomCode(roomId), bKey = `${code}:${matchRound}`;
   const seats = seatsMap || (await db.get(`tagRooms/${code}/seats`)) || {};
-  const prev = seq <= 1 ? [] : (roomEventBatches.get(code) || []).filter((b) => b.seq < seq);
+  const prev = seq <= 1 ? [] : (roomEventBatches.get(bKey) || []).filter((b) => b.seq < seq);
   const batches = [...prev, { seq, events: recentEvents || [] }].slice(-8);
-  roomEventBatches.set(code, batches);
+  roomEventBatches.set(bKey, batches);
   const views = {};
   for (let s = 0; s < 4; s++) {
-    const info = seats[s];
-    const targetKey = info?.seatType === 'human' && info.uid ? info.uid : null;
+    const info = seats[s], targetKey = info?.seatType === 'human' && info.uid ? info.uid : null;
     const maskedBatches = batches.map((b) => ({ seq: b.seq, events: maskTagEventsForPlayer(b.events, s) }));
     const payload = {
-      seat: s, seq,
+      seat: s, seq, matchRound,
       stateJson: JSON.stringify(maskTagStateForPlayer(fullState, s)),
       eventsJson: JSON.stringify(maskedBatches[maskedBatches.length - 1]?.events || []),
       batchesJson: JSON.stringify(maskedBatches),
@@ -235,41 +234,48 @@ export async function publishTagViews(db, roomId, fullState, recentEvents = [], 
   return views;
 }
 
-export async function startTagRoomMatch(db, roomId) {
+export async function startTagRoomMatch(db, roomId, opts = {}) {
   const code = normalizeTagRoomCode(roomId);
   const meta = await db.get(`tagRooms/${code}/meta`);
   if (!meta) throw new Error(`Phòng 2vs2 ${code} không tồn tại.`);
   const seats = (await db.get(`tagRooms/${code}/seats`)) || {};
-  const seed = meta.seed || createRandomSeed(), diff = meta.aiDifficulty || 'medium', isPvp = meta.subMode === 'tag_pvp';
-  const decks = [], seatTypes = [], names = [];
+  const matchRound = (Number(meta.matchRound) || 0) + 1;
+  const isPvp = meta.subMode === 'tag_pvp';
+  const diff = opts.aiDifficulty || meta.aiDifficulty || 'medium';
+  const starter = typeof opts.startingPlayer === 'number' ? opts.startingPlayer : (meta.startingPlayer || 0);
+  const seed = matchRound > 1 ? createRandomSeed() : (meta.seed || createRandomSeed());
+  const decks = [], seatTypes = [], names = [], labels = ['1A', '2A', '1B', '2B'];
   for (let s = 0; s < 4; s++) {
     const info = seats[s];
-    if (!info) throw new Error(`Chưa đủ người chơi ở ghế ${['1A', '2A', '1B', '2B'][s]}.`);
-    if (isPvp && info.seatType !== 'human') throw new Error(`Phòng PvP 4 người yêu cầu đủ 4 người thật (ghế ${['1A', '2A', '1B', '2B'][s]} không hợp lệ).`);
-    seatTypes.push(info.seatType);
-    names.push(info.name || `Seat ${s}`);
-    if (info.seatType === 'human' && info.deckJson) decks.push(JSON.parse(info.deckJson));
-    else decks.push(buildAIDeckByDifficulty(diff, seed + s * 37, { fullCardPool: true }));
+    if (!info) throw new Error(`Chưa đủ người chơi ở ghế ${labels[s]}.`);
+    if (isPvp && info.seatType !== 'human') throw new Error(`Phòng PvP 4 người yêu cầu đủ 4 người thật (ghế ${labels[s]} không hợp lệ).`);
+    if (info.seatType === 'human' && info.ready === false) throw new Error(`Kỳ thủ ${labels[s]} (${info.name || ''}) chưa bấm Sẵn sàng.`);
+    seatTypes.push(info.seatType); names.push(info.name || `Seat ${s}`);
+    decks.push(info.seatType === 'human' && info.deckJson ? JSON.parse(info.deckJson) : buildAIDeckByDifficulty(diff, seed + s * 37, { fullCardPool: true }));
   }
-  const { state, events } = createTagGame({ seed, decks, startingPlayer: meta.startingPlayer || 0, seatTypes, names, subMode: meta.subMode });
-  await db.set(`tagRooms/${code}/hostState`, { seq: 1, stateJson: JSON.stringify(state), updatedAt: Date.now() });
-  await publishTagViews(db, code, state, events, seats, 1);
-  await db.update(`tagRooms/${code}/meta`, { status: 'playing', seed, startedAt: Date.now() });
-  return { state, events, seats, seq: 1 };
+  const { state, events } = createTagGame({ seed, decks, startingPlayer: starter, seatTypes, names, subMode: meta.subMode });
+  await db.set(`tagRooms/${code}/hostState`, { seq: 1, matchRound, stateJson: JSON.stringify(state), updatedAt: Date.now() });
+  await publishTagViews(db, code, state, events, seats, 1, matchRound);
+  await db.update(`tagRooms/${code}/meta`, { status: 'playing', matchRound, seed, aiDifficulty: isPvp ? 'none' : diff, startingPlayer: starter, winner: null, startedAt: Date.now() });
+  return { state, events, seats, seq: 1, matchRound };
 }
 
-export async function processHostTagAction(db, roomId, fullState, action, seatsMap = null, seq = 2) {
+export async function processHostTagAction(db, roomId, fullState, action, seatsMap = null, seq = 2, matchRound = 1) {
   const chk = validateTagAction(fullState, action);
   if (!chk.valid) return { ok: false, error: chk.reason, state: fullState, events: [], seq };
   const { nextState, events } = dispatchTag(fullState, action);
   const code = normalizeTagRoomCode(roomId);
-  await db.set(`tagRooms/${code}/hostState`, { seq, stateJson: JSON.stringify(nextState), updatedAt: Date.now() });
-  await publishTagViews(db, code, nextState, events, seatsMap, seq);
-  if (nextState.winner !== null) await db.update(`tagRooms/${code}/meta`, { status: 'finished', winner: nextState.winner });
+  await db.set(`tagRooms/${code}/hostState`, { seq, matchRound, stateJson: JSON.stringify(nextState), updatedAt: Date.now() });
+  await publishTagViews(db, code, nextState, events, seatsMap, seq, matchRound);
+  if (nextState.winner !== null) {
+    const seats = seatsMap || (await db.get(`tagRooms/${code}/seats`)) || {};
+    for (let s = 0; s < 4; s++) if (seats[s]?.seatType === 'human') await db.set(`tagRooms/${code}/seats/${s}`, { ...seats[s], ready: false });
+    await db.update(`tagRooms/${code}/meta`, { status: 'finished', winner: nextState.winner });
+  }
   return { ok: true, state: nextState, events, seq };
 }
 
-export async function stepHostTagAi(db, roomId, fullState, aiDifficulty = 'medium', forcedSeat = null, seatsMap = null, seq = 2) {
+export async function stepHostTagAi(db, roomId, fullState, aiDifficulty = 'medium', forcedSeat = null, seatsMap = null, seq = 2, matchRound = 1) {
   if (!fullState || fullState.winner !== null) return null;
   let seat = forcedSeat;
   if (seat === null) {
@@ -286,5 +292,5 @@ export async function stepHostTagAi(db, roomId, fullState, aiDifficulty = 'mediu
   }
   const act = chooseTagAiAction(fullState, seat, aiDifficulty);
   if (!act) return null;
-  return processHostTagAction(db, roomId, fullState, act, seatsMap, seq);
+  return processHostTagAction(db, roomId, fullState, act, seatsMap, seq, matchRound);
 }

@@ -7,6 +7,7 @@ import { checkExodiaVictory } from './exodia_rules.js';
 import { maskDicePending } from './dice_rules.js';
 import { maskCoinPending } from './coin_rules.js';
 import { applyFieldToGraveSpellHeal } from './board_hooks.js';
+import { pushFieldToGraveTriggerIfNeeded } from './hac_long_ops.js';
 import { cleanupTagBoundTraps, cleanupTagDestinyBoardChain, triggerTagCoffinSellers } from './tag_hooks.js';
 
 export const TAG_PLAYER_COUNT = 4;
@@ -54,6 +55,12 @@ export function destroyTagAttachedEquips(state, equipUids, events) {
   }
 }
 
+export function pushTagGrave(state, owner, card) {
+  if (!card || card.isToken || !state.players?.[owner]) return;
+  card.graveSeq = (state.graveSeq = (state.graveSeq || 0) + 1);
+  state.players[owner].grave.push(card);
+}
+
 export function sendTagMonsterToGrave(state, teamIndex, slot, events, reason = 'DESTROYED') {
   const board = state.teams[teamIndex], card = board.monsters[slot];
   if (!card) return null;
@@ -62,11 +69,12 @@ export function sendTagMonsterToGrave(state, teamIndex, slot, events, reason = '
   const owner = card.owner, controller = card.controller ?? owner;
   resetCardFieldProps(card);
   card.usedAsFusionMaterial = (reason === 'FUSION_MATERIAL');
-  if (!isToken && state.players[owner]) state.players[owner].grave.push(card);
+  if (!isToken) pushTagGrave(state, owner, card);
   const type = reason === 'TRIBUTE' ? 'MONSTER_TRIBUTED' : reason === 'FUSION_MATERIAL' ? 'CARD_SENT_TO_GRAVE' : 'MONSTER_DESTROYED';
   events.push({ type, player: controller, owner, controller, team: teamIndex, zone: 'monsters', slot, cardUid: card.uid, cardId: card.id, reason });
   if (reason === 'TRIBUTE' && !isToken) (state.pendingTributedCards ||= []).push({ cardUid: card.uid, cardId: card.id, owner });
   if (!isToken && (card.id === 'ngu_linh_long_huu' || card.id === 'ngu_linh_lan_ta')) (state.pendingFieldToGraveCards ||= []).push({ cardUid: card.uid, cardId: card.id, owner, reason });
+  pushFieldToGraveTriggerIfNeeded(state, card, reason);
   destroyTagAttachedEquips(state, attached, events);
   cleanupTagBoundTraps(state, card.uid, events, sendTagSpellOrFieldToGrave);
   if (!isToken) triggerTagCoffinSellers(state, owner, events, applyTagLpLossDirect);
@@ -88,10 +96,10 @@ export function sendTagSpellOrFieldToGrave(state, teamIndex, zone, slot, events,
   if (card.equipTargetUid) { const mLoc = findTagFieldCard(state, card.equipTargetUid); if (mLoc?.zone === 'monsters') mLoc.card.equips = mLoc.card.equips.filter((u) => u !== card.uid); }
   const owner = card.owner, controller = card.controller ?? owner;
   resetCardFieldProps(card);
-  if (state.players[owner]) state.players[owner].grave.push(card);
+  pushTagGrave(state, owner, card);
   events.push({ type: reason === 'RESOLVED' || reason === 'REPLACED' ? 'SPELL_TRAP_TO_GRAVE' : 'SPELL_TRAP_DESTROYED', player: controller, owner, controller, team: teamIndex, zone, slot, cardUid: card.uid, cardId: card.id, reason });
   cleanupTagDestinyBoardChain(state, teamIndex, card.id, events, sendTagSpellOrFieldToGrave);
-  applyFieldToGraveSpellHeal(state, card, events);
+  pushFieldToGraveTriggerIfNeeded(state, card, reason); applyFieldToGraveSpellHeal(state, card, events);
   return card;
 }
 
@@ -128,25 +136,22 @@ export function eliminateTagPlayer(state, seat, events, reason = 'LP_ZERO') {
     for (let i = 0; i < board.monsters.length; i++) {
       const m = board.monsters[i];
       if (m && (m.owner === seat || m.controller === seat)) {
-        const eq = (m.equips || []).slice();
-        board.monsters[i] = null;
-        resetCardFieldProps(m);
+        const eq = (m.equips || []).slice(), isTok = Boolean(m.isToken), own = m.owner;
+        board.monsters[i] = null; resetCardFieldProps(m);
+        if (!isTok) pushTagGrave(state, own, m);
         destroyTagAttachedEquips(state, eq, events);
       }
     }
     for (let i = 0; i < board.spells.length; i++) {
       const s = board.spells[i];
       if (s && (s.owner === seat || s.controller === seat)) {
-        board.spells[i] = null;
-        if (s.equipTargetUid) {
-          const mLoc = findTagFieldCard(state, s.equipTargetUid);
-          if (mLoc?.zone === 'monsters') mLoc.card.equips = mLoc.card.equips.filter((u) => u !== s.uid);
-        }
-        resetCardFieldProps(s);
+        const own = s.owner; board.spells[i] = null;
+        if (s.equipTargetUid) { const mLoc = findTagFieldCard(state, s.equipTargetUid); if (mLoc?.zone === 'monsters') mLoc.card.equips = mLoc.card.equips.filter((u) => u !== s.uid); }
+        resetCardFieldProps(s); pushTagGrave(state, own, s);
       }
     }
     if (board.field && (board.field.owner === seat || board.field.controller === seat)) {
-      resetCardFieldProps(board.field); board.field = null;
+      const f = board.field, own = f.owner; board.field = null; resetCardFieldProps(f); pushTagGrave(state, own, f);
     }
   }
   pl.hand = [];
@@ -266,7 +271,7 @@ export function maskTagStateForPlayer(state, viewerSeat) {
   if (masked.pending) {
     const p = masked.pending;
     const isMyPending = p.type === 'CHAIN_RESPONSE'
-      ? p.respondingTeam === myTeam
+      ? (p.respondingTeam === myTeam && !(p.passedSeats || []).includes(viewerSeat))
       : p.player === viewerSeat;
     if (!isMyPending) masked.pending = p.type === 'ROLL_DICE' ? maskDicePending(p, false) : p.type === 'CHOOSE_COIN' ? maskCoinPending(p, false) : { type: p.type, player: p.player ?? null, respondingTeam: p.respondingTeam ?? null, waiting: true };
   }
@@ -290,6 +295,4 @@ export function maskTagEventsForPlayer(events, viewerSeat) {
   });
 }
 
-export function getTagCardDef(cardId) {
-  return getCardDef(cardId);
-}
+export const getTagCardDef = (cardId) => getCardDef(cardId);

@@ -37,10 +37,39 @@ export const STARTER_DECK = Object.freeze({
   ])
 });
 
+// Bộ bài mẫu Hảo Hán Đỏ Đen · Nhánh Hắc Long Dạ Trạch (40 Chính, 7 Phụ hợp lệ, 6 Dự bị)
+export const HAO_HAN_PRESET_DECK = Object.freeze({
+  id: 'hao_han',
+  archetypeId: 'hao_han',
+  name: 'Hảo Hán Đỏ Đen',
+  nameEn: 'Crimson Gamble Heroes',
+  main: expand([
+    // Quái vật (21 lá)
+    ['hac_long_da_trach', 3], ['trung_rong_da_trach', 3], ['hac_thiet_long', 2],
+    ['thiet_si_hac_long', 2], ['au_long_lua', 2], ['rong_con', 2],
+    ['xich_diem_long', 2], ['hac_long_dien_anh', 1], ['hac_viem_long', 1],
+    ['quy_loi_vuong', 1], ['thach_nhan_pha_tran', 1], ['ong_but_thoi_gian', 1],
+    // Phép (13 lá)
+    ['dung_hop_hao_khi', 3], ['hac_long_linh_thi', 2], ['long_vuong_hoi_trieu', 2],
+    ['hong_ngoc_phu', 2], ['mot_doi_mot', 1], ['long_trao', 1], ['xuc_xac_may_man', 2],
+    // Bẫy (6 lá)
+    ['long_hon_troi_day', 2], ['hac_long_tro_lai', 1], ['xich_long_toa', 1],
+    ['phong_an_than_luc', 1], ['xuc_xac_doat_menh', 1]
+  ]),
+  extra: expand([
+    ['hac_long_sao_bang', 2], ['hac_long_kiem_khach', 2],
+    ['quy_long_hac_cot', 2], ['thien_nien_long', 1]
+  ]),
+  side: expand([
+    ['dan_trau_co_lau', 1], ['cuop_trai', 1], ['phong_an_than_luc', 1],
+    ['long_trao', 1], ['tap_kich_dem', 1], ['pha_tran_than_phao', 1]
+  ])
+});
+
 // Các bộ bài mẫu cho Deck Builder & đấu 2 người cùng máy (tự sinh từ 18 Archetype, không tự thêm 23 lá mới)
-const builtPresets = { lam_son: STARTER_DECK };
+const builtPresets = { lam_son: STARTER_DECK, hao_han: HAO_HAN_PRESET_DECK };
 for (const archId of ARCHETYPE_IDS) {
-  if (archId === 'lam_son') continue;
+  if (archId === 'lam_son' || archId === 'hao_han') continue;
   const d = buildDeck({ archetypeId: archId, useStaples: true, stapleCount: 8, extraCount: archId === 'ngu_hanh_than_tuong' ? 5 : 4, includeDivine: false, excludeCardIds: EXPANSION_23_IDS });
   d.id = archId;
   builtPresets[archId] = Object.freeze(d);

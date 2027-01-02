@@ -1,7 +1,7 @@
 /* Đấu trường toàn màn hình 100dvh kiểu PlayYugi · Xấp bài 3D chân thật · Tiện ích tối giản */
 
 .duel-arena-grid {
-  display: grid; grid-template-columns: 244px 48px minmax(0, 1fr) 76px;
+  display: grid; grid-template-columns: 244px 48px minmax(0, 1fr) 208px;
   gap: 0.44rem; height: 100%; align-items: stretch;
 }
 
@@ -255,6 +255,7 @@ button.card-stack-pile:focus-visible { outline: 2px solid var(--gold-bright); ou
 .settings-surrender-foot { display: flex; margin-top: 0.1rem; }
 .settings-surrender-btn { width: 100%; }
 .arena-locked .arena-column { pointer-events: none; }
+.arena-locked .arena-column .pile-slot.is-inspectable, .arena-locked .arena-column .pile-slot.is-inspectable > * { pointer-events: auto; }
 
 @media (max-width: 1080px) {
   .duel-arena-grid { grid-template-columns: 1fr; height: auto; gap: 0.5rem; }

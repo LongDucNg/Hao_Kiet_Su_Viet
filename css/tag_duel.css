@@ -222,13 +222,22 @@
 .tag-lobby-row { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 .tag-lobby-row label { min-width: 118px; font-size: 0.8rem; font-weight: 700; color: var(--gold-bright); }
 .tag-lobby-row .deck-input { flex: 1 1 160px; min-width: 0; }
-.tag-room-box { padding: 0.6rem 0.72rem; border-radius: 6px; background: rgba(16, 4, 6, 0.86); border: 1.5px solid var(--gold); display: flex; flex-direction: column; gap: 0.42rem; }
+.tag-room-box { padding: 0.6rem 0.72rem; border-radius: 6px; background: rgba(16, 4, 6, 0.86); border: 1.5px solid var(--gold); display: flex; flex-direction: column; gap: 0.44rem; }
+.tag-room-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
+.tag-round-pill { padding: 0.12rem 0.52rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800; color: #ffe7a8; background: rgba(160, 108, 28, 0.34); border: 1px solid rgba(245, 216, 135, 0.58); }
 .tag-room-code-big { font-family: var(--font-serif); font-size: 1.38rem; font-weight: 900; letter-spacing: 0.14em; color: #ffe79a; }
 .tag-room-url { margin: 0; word-break: break-all; font-size: 0.72rem; color: var(--text-muted); }
 .tag-seat-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.34rem; }
-.tag-seat-pill { padding: 0.3rem 0.46rem; border-radius: 5px; font-size: 0.72rem; background: rgba(34, 10, 12, 0.92); border: 1px solid rgba(207, 161, 68, 0.4); color: #e8d4ad; }
-.tag-seat-pill.filled { border-color: #6bd498; color: #c4f9d9; }
+.tag-seat-pill { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; padding: 0.32rem 0.46rem; border-radius: 5px; font-size: 0.72rem; background: rgba(34, 10, 12, 0.92); border: 1px solid rgba(207, 161, 68, 0.4); color: #e8d4ad; }
+.tag-seat-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-seat-pill.filled.is-ready { border-color: #6bd498; color: #c4f9d9; }
+.tag-seat-pill.filled.is-not-ready { border-color: #e6b45a; color: #ffe7b8; }
 .tag-seat-pill.is-ai { border-color: #6ea8e8; color: #c4e1ff; }
+.tag-ready-badge { flex: 0 0 auto; padding: 0.06rem 0.36rem; border-radius: 999px; font-size: 0.62rem; font-weight: 800; line-height: 1.25; }
+.tag-ready-badge.is-ready { background: rgba(34, 138, 76, 0.36); border: 1px solid #6bd498; color: #b7ffcf; }
+.tag-ready-badge.is-wait { background: rgba(164, 108, 22, 0.34); border: 1px solid #eab85a; color: #ffe5a4; }
+.tag-ready-badge.is-ai { background: rgba(32, 86, 152, 0.36); border: 1px solid #76b6ff; color: #d4ecff; }
+.tag-ready-hint { margin: 0; font-size: 0.74rem; color: #f6dfaa; }
 .tag-status-msg { font-size: 0.78rem; color: #90f2c8; margin: 0; }
 .tag-error-msg { font-size: 0.78rem; color: #ffaba0; background: rgba(98, 16, 16, 0.78); border: 1px solid #d94c42; border-radius: 6px; padding: 0.45rem 0.6rem; margin: 0; }
 
@@ -263,30 +272,3 @@
 .tag-surr-pill-txt { font-size: 0.8rem; font-weight: 700; color: #ffe9b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag-surr-cancel-btn { flex: 0 0 auto; min-height: 28px; padding: 0.16rem 0.64rem; font-size: 0.74rem; }
 .tag-surr-modal { width: min(94vw, 464px); border-color: rgba(245, 198, 108, 0.82); }
-
-/* Hộp Lịch sử bài đã đánh nằm gọn dưới khung điều khiển cột phải 2vs2 */
-.tag-history-panel {
-  flex: 1 1 0; min-height: 92px; width: 100%; display: flex; flex-direction: column; gap: 0.24rem; padding: 0.38rem 0.44rem; border-radius: 12px; overflow: hidden;
-  border: 1px solid rgba(232, 194, 114, 0.44); background: linear-gradient(180deg, rgba(34, 9, 11, 0.92), rgba(14, 4, 6, 0.97));
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 234, 174, 0.16);
-}
-.tag-hist-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; padding-bottom: 0.22rem; border-bottom: 1px solid rgba(207, 161, 68, 0.28); }
-.tag-hist-title { font-family: var(--font-serif); font-size: 0.74rem; font-weight: 800; color: var(--gold-bright); letter-spacing: 0.02em; }
-.tag-hist-count { padding: 0.04rem 0.36rem; border-radius: 999px; font-size: 0.62rem; font-weight: 900; color: #fae29f; background: rgba(207, 161, 68, 0.18); border: 1px solid rgba(245, 216, 135, 0.45); }
-.tag-hist-list { list-style: none; margin: 0; padding: 0 2px 0 0; flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.2rem; scrollbar-width: thin; }
-.tag-hist-empty { padding: 0.5rem 0.2rem; font-size: 0.7rem; font-style: italic; color: var(--text-muted); text-align: center; }
-.tag-hist-turn { display: flex; align-items: center; justify-content: center; margin: 0.08rem 0 0.02rem; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #e2c27e; }
-.tag-hist-turn span { padding: 0.03rem 0.46rem; border-radius: 999px; background: rgba(207, 161, 68, 0.14); border: 1px solid rgba(207, 161, 68, 0.32); }
-.tag-hist-item { border-radius: 6px; border-left: 2.5px solid rgba(207, 161, 68, 0.6); background: rgba(18, 5, 7, 0.78); overflow: hidden; flex: 0 0 auto; }
-.tag-hist-item.is-ally { border-left-color: #6ab8ff; }
-.tag-hist-item.is-opp { border-left-color: #f06558; }
-.tag-hist-btn, .tag-hist-static { width: 100%; display: flex; align-items: flex-start; gap: 0.26rem; padding: 0.22rem 0.32rem; text-align: left; font: inherit; color: #f6e8cf; background: transparent; border: 0; }
-.tag-hist-btn { cursor: pointer; transition: background-color 0.14s ease; }
-.tag-hist-btn:hover { background: rgba(245, 216, 135, 0.12); }
-.tag-hist-seat { flex: 0 0 auto; padding: 0.03rem 0.22rem; border-radius: 3px; font-size: 0.56rem; font-weight: 900; line-height: 1.2; background: #6f1a14; color: #fae29f; border: 1px solid rgba(245, 216, 135, 0.55); }
-.tag-hist-item.is-ally .tag-hist-seat { background: #16488a; border-color: #7cc6ff; color: #e8f5ff; }
-.tag-hist-body { flex: 1 1 0; min-width: 0; font-size: 0.67rem; line-height: 1.26; word-break: break-word; }
-.tag-hist-verb { color: #cbb694; font-weight: 600; }
-.tag-hist-name { color: #fff0c4; font-weight: 800; }
-.tag-hist-item.kind-dmg .tag-hist-name { color: #ff8e7c; }
-.tag-hist-item.kind-heal .tag-hist-name { color: #7ef5c4; }

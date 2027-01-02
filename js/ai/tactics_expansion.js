@@ -121,9 +121,54 @@ export function scoreExpansionCard(masked, aiIndex, action, def, tier, oppInfo, 
   if (def.id === 'kim_loi_than_tuong' || def.id === 'loi_thach_cu_than') return oppInfo.faceUpCount > 0 ? 1380 : -420;
   if (def.id === 'hoi_khi_dung_hop') return 1320;
   if (def.id === 'ky_tich_dung_hop') return 1560;
-  if (def.id === 'bi_kip_than_chu' || def.id === 'loi_dao') {
+  if (def.id === 'bi_kip_than_chu' || def.id === 'loi_dao' || def.id === 'long_trao') {
     const hasOwnTarget = me.monsters.some((m) => m && m.faceUp);
-    return hasOwnTarget ? 1140 : -620;
+    return hasOwnTarget ? 1160 : -620;
+  }
+
+  // === Nhánh Hắc Long Dạ Trạch (20 lá mới hao_han) ===
+  if (def.id === 'trung_rong_da_trach') return action.zone === 'grave' ? 1340 : 1520;
+  if (def.id === 'hac_long_linh_thi') return 1560;
+  if (def.id === 'hong_ngoc_phu') return 1490;
+  if (def.id === 'mot_doi_mot') return me.hand.length >= 2 ? 1440 : -300;
+  if (def.id === 'long_vuong_hoi_trieu') return 1460;
+  if (def.id === 'hac_thiet_long') {
+    const hasHL = me.monsters.some((m) => m && m.faceUp && m.uid !== action.cardUid && getCardDef(m.id)?.series === 'hac_long');
+    return hasHL ? (action.zone === 'hand' ? 1240 : 1080) : -600;
+  }
+  if (def.id === 'thiet_si_hac_long') {
+    const hasHacThiet = me.spells.some((s) => s && s.faceUp && s.equipTargetUid === action.cardUid && s.id === 'hac_thiet_long');
+    const bonus = hasHacThiet ? 360 : 0;
+    return action.effectIndex === 0 ? (1380 + bonus) : (oppInfo.faceUpBackrow + oppInfo.setBackrow > 0 ? 1160 + bonus : -320);
+  }
+  if (def.id === 'long_hon_troi_day' || def.id === 'hac_long_tro_lai') {
+    if (masked.pending?.type === 'CHAIN_RESPONSE') {
+      const ctx = masked.pending.context || {};
+      if (ctx.event === 'ATTACK' && ctx.attackerPlayer !== aiIndex) return 1540;
+      return isEasy ? 920 : 1120;
+    }
+    return 1340;
+  }
+  if (def.id === 'xich_long_toa') {
+    if (masked.pending?.type === 'CHAIN_RESPONSE') return isEasy ? 880 : (oppInfo.totalMons >= 2 ? 1420 : -260);
+    return (masked.turn > 1 && (masked.phase === 'M1' || masked.phase === 'BP') && oppInfo.totalMons >= 2) ? 1260 : -420;
+  }
+  if (def.id === 'phong_an_than_luc') {
+    const oppEffMons = (opp.monsters || []).filter((m) => m && !m.hidden && m.faceUp && !m.effectsNegatedUntilEndOfTurn && (getCardDef(m.id)?.sub || []).includes('effect'));
+    if (oppEffMons.length === 0) return -780;
+    const highEff = oppEffMons.some((m) => { const d = getCardDef(m.id); return d?.trapLock || d?.sealOppDuringBattle || (d?.atk || 0) >= 2000 || (d?.effects || []).some((e) => e.on === 'ignition' || e.on === 'quick' || e.on === 'chainRespond'); });
+    if (masked.pending?.type === 'CHAIN_RESPONSE') {
+      const top = masked.chain?.[masked.chain.length - 1];
+      if (top && top.player !== aiIndex && top.zone === 'monsters') return 1880;
+      return highEff ? 1420 : (isEasy ? 840 : -380);
+    }
+    return highEff ? 1360 : (isEasy ? 720 : -460);
+  }
+  if (def.id === 'hac_long_kiem_khach' && masked.pending?.type === 'CHAIN_RESPONSE') {
+    const top = masked.chain?.[masked.chain.length - 1];
+    if (!top || top.player === aiIndex) return -980;
+    const hasHacThiet = me.spells.some((s) => s && s.faceUp && s.equipTargetUid && s.id === 'hac_thiet_long');
+    return 1720 + (hasHacThiet ? 340 : 0);
   }
   return null;
 }
@@ -131,6 +176,39 @@ export function scoreExpansionCard(masked, aiIndex, action, def, tier, oppInfo, 
 export function scoreExpansionPending(masked, aiIndex, action, tier, findCardInMasked) {
   const me = masked.players[aiIndex];
   const p = masked.pending || {};
+
+  if (action.type === 'SELECT_SEARCH' && p.searchMode && p.searchMode !== 'hand') {
+    const cand = (p.candidates || []).find((x) => x.uid === action.cardUid);
+    const def = cand ? getCardDef(cand.id) : null;
+    if (!def) return 450;
+    const fromDeckBonus = cand.zone === 'deck' ? 280 : -140;
+    if (p.searchMode === 'sendToGrave') {
+      const origAtk = def.atk || 0;
+      const normalBonus = (def.sub || []).includes('normal') ? 220 : 0;
+      return 620 + fromDeckBonus + origAtk * 0.35 + normalBonus;
+    }
+    if (p.searchMode === 'deckSummon' || p.searchMode === 'handOrDeckSummon') {
+      const starterBonus = (def.id === 'trung_rong_da_trach' || def.id === 'hac_thiet_long') ? 320 : 0;
+      const beatBonus = (def.atk || 0) * 0.38;
+      return 640 + fromDeckBonus + Math.max(starterBonus, beatBonus);
+    }
+  }
+
+  if (action.type === 'SELECT_TARGET' && p.activation?.cardId === 'phong_an_than_luc') {
+    const found = findCardInMasked(masked, aiIndex, action.targetUid);
+    const def = found ? getCardDef(found.card.id) : null;
+    if (!def) return 200;
+    if (found.card.effectsNegatedUntilEndOfTurn) return -750;
+    const isEff = (def.sub || []).includes('effect') || def.trapLock || def.sealOppDuringBattle;
+    return isEff ? (1100 + (def.atk || 0) * 0.35 + (def.trapLock ? 450 : 0)) : 120;
+  }
+
+  if (action.type === 'SELECT_TARGET' && p.activation?.cardId === 'hac_thiet_long') {
+    const found = findCardInMasked(masked, aiIndex, action.targetUid);
+    const def = found ? getCardDef(found.card.id) : null;
+    const knightBonus = def?.id === 'thiet_si_hac_long' ? 420 : 0;
+    return 700 + (def?.atk || 1500) * 0.3 + knightBonus;
+  }
 
   if (action.type === 'SELECT_RITUAL_MONSTER') {
     const cand = (p.candidates || []).find((x) => x.uid === action.monsterUid);
@@ -144,6 +222,7 @@ export function scoreExpansionPending(masked, aiIndex, action, tier, findCardInM
     const found = findCardInMasked(masked, aiIndex, action.targetUid);
     if (!found) return 300;
     const def = getCardDef(found.card.id);
+    if (def?.id === 'hac_thiet_long') return 1480;
     if (def?.kind !== 'monster') return def?.id === 'thien_kiem_phong_tran' ? -200 : 920;
     if (isWinconCard(def) || found.card.uid === p.activation?.cardUid) return -640;
     const st = found.card.faceUp ? getEffectiveStats(masked, found.card).atk : (def?.atk || 1000);

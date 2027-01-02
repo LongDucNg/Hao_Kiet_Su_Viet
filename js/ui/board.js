@@ -88,7 +88,7 @@ function renderSpellFieldSlot(card, isOpp, isFieldZone, ctx, handlers) {
     el.classList.add('face-down');
     el.appendChild(createInteractiveButton(isSelected, `${tr('Xem chi tiết', 'Inspect')} ${cName}`, `${createCardBackSvg('self', 'field-set-back-svg')}<span class="field-set-ribbon"><span class="field-set-name">${escapeHtml(cName)}</span><span class="field-badge down">${tr('Úp', 'Set')}</span></span>`, onHover, onClick));
   } else {
-    const isEquip = def?.kind === 'spell' && (def.sub || []).includes('equip');
+    const isEquip = Boolean(card.equipTargetUid) || (def?.kind === 'spell' && (def.sub || []).includes('equip'));
     const cName = def ? getCardName(def) : tr('Lá bài', 'Card');
     const badge = isEquip ? `<span class="field-badge equip">${tr('Trang bị', 'Equip')}</span>`
       : `<span class="field-badge ${def?.kind === 'trap' ? 'trap' : 'spell'}">${def?.kind === 'trap' ? tr('Bẫy', 'Trap') : isFieldZone ? tr('M.Trường', 'Field') : tr('Phép', 'Spell')}</span>`;
@@ -292,6 +292,6 @@ export function renderBoard(ui, viewState, legalActions, eventHistory, viewer, h
   renderField(ui, viewState, legalActions, viewer, handlers, ctx);
   renderHand(ui, viewState, legalActions, viewer, handlers);
   renderActions(ui, legalActions, handlers, viewState, viewer);
-  renderLog(ui, eventHistory, viewer);
+  renderLog(ui, eventHistory, viewer, viewState, handlers);
   animateArenaResize(rootEl, prevRects, { durationMs: 780, speed: ctx.animSpeed || 1, turnSwitched: Boolean(ctx.turnSwitched) });
 }
